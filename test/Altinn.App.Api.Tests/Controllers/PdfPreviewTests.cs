@@ -92,10 +92,7 @@ public sealed class PdfPreviewTests : IDisposable
             _texts.Object,
             Mock.Of<IAppResources>()
         );
-        _services = new ServiceCollection()
-            .AddSingleton(_process.Object)
-            .AddSingleton<IPdfPreviewService>(preview)
-            .BuildServiceProvider();
+        _services = new ServiceCollection().AddSingleton<IPdfPreviewService>(preview).BuildServiceProvider();
         httpContext.RequestServices = _services;
         _controller = new PdfController(
             _instances.Object,
@@ -103,7 +100,8 @@ public sealed class PdfPreviewTests : IDisposable
             Mock.Of<IAppResources>(),
             Mock.Of<IAppModel>(),
             _data.Object,
-            _legacy.Object
+            _legacy.Object,
+            _process.Object
         )
         {
             ControllerContext = new() { HttpContext = httpContext },

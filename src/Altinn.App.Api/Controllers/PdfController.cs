@@ -35,6 +35,7 @@ public class PdfController : ControllerBase
     private readonly IAppResources _resources;
     private readonly IDataClient _dataClient;
     private readonly IPdfService _pdfService;
+    private readonly IProcessReader _processReader;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PdfController"/> class.
@@ -45,6 +46,7 @@ public class PdfController : ControllerBase
     /// <param name="appModel">Unused, kept so the constructor signature does not change</param>
     /// <param name="dataClient">The data client</param>
     /// <param name="pdfService">The PDF service</param>
+    /// <param name="processReader">The process reader, for the task to preview</param>
     public PdfController(
         IInstanceClient instanceClient,
 #pragma warning disable CS0618 // Type or member is obsolete
@@ -52,7 +54,8 @@ public class PdfController : ControllerBase
         IAppResources resources,
         IAppModel appModel,
         IDataClient dataClient,
-        IPdfService pdfService
+        IPdfService pdfService,
+        IProcessReader processReader
     )
     {
         _instanceClient = instanceClient;
@@ -60,6 +63,7 @@ public class PdfController : ControllerBase
         _resources = resources;
         _dataClient = dataClient;
         _pdfService = pdfService;
+        _processReader = processReader;
     }
 
     /// <summary>
@@ -112,12 +116,10 @@ public class PdfController : ControllerBase
             return new FileStreamResult(pdfContent, "application/pdf");
         }
 
-        // Resolve the new internal service without changing the existing public constructor.
-        var processReader = HttpContext.RequestServices.GetRequiredService<IProcessReader>();
         ProcessTask task;
         if (taskId is not null)
         {
-            if (processReader.GetFlowElement(taskId) is not ProcessTask namedTask)
+            if (_processReader.GetFlowElement(taskId) is not ProcessTask namedTask)
             {
                 return NotFound("Did not find task");
             }
@@ -134,7 +136,7 @@ public class PdfController : ControllerBase
                 return BadRequest("dataElementId must be the id of a data element in the instance");
             }
 
-            List<ProcessTask> subformPdfTasks = processReader
+            List<ProcessTask> subformPdfTasks = _processReader
                 .GetProcessTasks()
                 .Where(processTask =>
                     processTask.ExtensionElements?.TaskExtension is { TaskType: "subformPdf" } extension
@@ -198,6 +200,7 @@ public class PdfController : ControllerBase
             return BadRequest("taskId must identify a PDF or subform PDF service task");
         }
 
+        // IPdfPreviewService is internal, so a public constructor cannot take it
         var previewService = HttpContext.RequestServices.GetRequiredService<IPdfPreviewService>();
         Stream preview = await previewService.GeneratePreview(
             instance,
