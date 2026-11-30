@@ -10,6 +10,7 @@ using Altinn.App.Core.Internal.Expressions;
 using Altinn.App.Core.Internal.Instances;
 using Altinn.App.Core.Internal.Language;
 using Altinn.App.Core.Internal.Pdf;
+using Altinn.App.Core.Internal.Process;
 using Altinn.App.Core.Internal.Texts;
 using Altinn.App.Core.Models;
 using Altinn.Platform.Storage.Interface.Models;
@@ -131,7 +132,8 @@ public class PdfControllerTests
             _appResources.Object,
             _appModel.Object,
             _dataClient.Object,
-            pdfService
+            pdfService,
+            Mock.Of<IProcessReader>()
         );
 
         string? requestBody = null;
@@ -204,7 +206,8 @@ public class PdfControllerTests
             _appResources.Object,
             _appModel.Object,
             _dataClient.Object,
-            pdfService
+            pdfService,
+            Mock.Of<IProcessReader>()
         );
 
         string? requestBody = null;
@@ -279,7 +282,8 @@ public class PdfControllerTests
             _appResources.Object,
             _appModel.Object,
             _dataClient.Object,
-            pdfService
+            pdfService,
+            Mock.Of<IProcessReader>()
         );
 
         string? requestBody = null;
@@ -367,7 +371,8 @@ public class PdfControllerTests
             _appResources.Object,
             _appModel.Object,
             _dataClient.Object,
-            new Mock<IPdfService>().Object
+            new Mock<IPdfService>().Object,
+            Mock.Of<IProcessReader>()
         );
 
         var result = await pdfController.GetPdfFormat(_org, _app, _partyId, _instanceId, dataGuid);
