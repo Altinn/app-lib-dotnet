@@ -42,7 +42,9 @@ public static class SigningTaskUtils
     private const string AppOwned = "app:owned";
 
     private static readonly XNamespace _bpmn = "http://www.omg.org/spec/BPMN/20100524/MODEL";
-    private static readonly XNamespace _altinn = "http://altinn.no/process";
+
+    // NOSONAR: an XML namespace name, which is an identifier and not an address the app calls.
+    private static readonly XNamespace _altinn = "http://altinn.no/process"; // NOSONAR
 
     /// <summary>The settings that name a data type the task keeps signing data in, and what it keeps there.</summary>
     private static readonly (string Setting, string What)[] _keptData =
@@ -318,7 +320,8 @@ public static class SigningTaskUtils
         }
 
         var number = value.GetNumber();
-        return number >= int.MinValue && number <= int.MaxValue && number == Math.Floor(number) ? (int)number : null;
+        var isWhole = number >= int.MinValue && number <= int.MaxValue && Math.Floor(number) >= number;
+        return isWhole ? (int)number : null;
     }
 
     /// <summary>Whether Storage requires an action: it skips the check for a value that is null or blank.</summary>
