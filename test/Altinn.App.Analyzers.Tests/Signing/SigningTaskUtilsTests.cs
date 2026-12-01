@@ -124,20 +124,9 @@ public class SigningTaskUtilsTests
 
     [Theory]
     [InlineData(Restricted, null)]
-    [InlineData(
-        "",
-        "has neither actionRequiredToRead nor actionRequiredToWrite. Everyone who can read the instance can then read "
-            + "that data, and a user who can write to it can change that data through the Storage API"
-    )]
-    [InlineData(
-        """ "actionRequiredToWrite": "signature-access" """,
-        "has no actionRequiredToRead. Everyone who can read the instance can then read that data. Set"
-    )]
-    [InlineData(
-        """ "actionRequiredToRead": "signature-access" """,
-        "has no actionRequiredToWrite. A user who can write to the instance can then change that data through the "
-            + "Storage API, where allowedContributors does not apply. Set"
-    )]
+    [InlineData("", "has neither actionRequiredToRead nor actionRequiredToWrite. Only")]
+    [InlineData(""" "actionRequiredToWrite": "signature-access" """, "has no actionRequiredToRead. Only")]
+    [InlineData(""" "actionRequiredToRead": "signature-access" """, "has no actionRequiredToWrite. Only")]
     // Storage skips the check for a blank action.
     [InlineData(""" "actionRequiredToRead": " ", "actionRequiredToWrite": null """, "has neither")]
     public void Signatures_And_Signee_States_Need_A_Data_Type_That_Requires_An_Action_To_Read_And_Write(

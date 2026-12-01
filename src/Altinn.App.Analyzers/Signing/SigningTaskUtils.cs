@@ -13,11 +13,8 @@ namespace Altinn.App.Analyzers.Signing;
 /// Development environment (AllowedContributorsHelper).
 /// </para>
 /// <para>
-/// A signing task must not let an instance leave unsigned. Authorization does not keep it there: process next without
-/// an action is allowed by the <c>write</c> right as well as <c>sign</c> (ProcessEngineAuthorizer), which is how the
-/// user who sends the instance on does so once the signees have signed, and an <c>IUserActionAuthorizer</c> for the
-/// sign action does not run for <c>write</c>. Only validation does, and of what the runtime validates by itself, two
-/// things require a signature:
+/// A signing task must not let an instance leave unsigned. Leaving the task is a matter for validation, not for who
+/// may sign (ProcessEngineAuthorizer), and of what the runtime validates by itself, two things require a signature:
 /// <list type="bullet">
 /// <item>
 /// SigningTaskValidator, which runs only when <c>runDefaultValidator</c> is true. It requires the <c>minCount</c> of
@@ -29,10 +26,10 @@ namespace Altinn.App.Analyzers.Signing;
 /// </list>
 /// </para>
 /// <para>
-/// And users must not read or change the signatures and signee states outside the app either. Storage, which users
-/// can call themselves, does not enforce <c>allowedContributors</c>. It enforces a data type's
-/// <c>actionRequiredToRead</c> and <c>actionRequiredToWrite</c>. The app reads and writes a data type that has one as
-/// the service owner (SigningInstanceDataAccessorExtensions).
+/// And only the app may read and write the signatures and signee states. A data type's
+/// <c>actionRequiredToRead</c> and <c>actionRequiredToWrite</c> restrict both, when the policy grants the action to
+/// the service owner only. The app reads and writes a data type that has one as the service owner
+/// (SigningInstanceDataAccessorExtensions).
 /// </para>
 /// The process is read as the runtime deserializes it: the first <c>altinn:taskExtension</c> of a task and the first
 /// <c>altinn:signatureConfig</c> in it. Data types are found by exact id, and the first one wins.
@@ -56,7 +53,8 @@ public static class SigningTaskUtils
 
     /// <summary>
     /// Appends a diagnostic for every signing task that requires no signature, and for each data type a signing task
-    /// keeps its signatures and signee states in that users can read or change.
+    /// keeps its signatures and signee states in that is not app-owned or does not require an action to read and to
+    /// write.
     /// </summary>
     public static void CollectDiagnostics(
         ImmutableArray<AdditionalText> additionalFiles,
@@ -129,17 +127,9 @@ public static class SigningTaskUtils
                     Report(Diagnostics.Signing.DataTypeNotAppOwned, element, taskId, what, dataType.Id);
                 }
 
-                if (DescribeUnrestricted(dataType) is (var lacks, var consequence))
+                if (MissingRequiredActions(dataType) is { } lacks)
                 {
-                    Report(
-                        Diagnostics.Signing.SigningDataTypeNotRestricted,
-                        element,
-                        taskId,
-                        what,
-                        dataType.Id,
-                        lacks,
-                        consequence
-                    );
+                    Report(Diagnostics.Signing.SigningDataTypeNotRestricted, element, taskId, what, dataType.Id, lacks);
                 }
             }
         }
@@ -212,27 +202,15 @@ public static class SigningTaskUtils
         );
     }
 
-    /// <summary>
-    /// Which required action the data type lacks and what users can do then, or null when it has both.
-    /// </summary>
-    private static (string Lacks, string Consequence)? DescribeUnrestricted(DataType dataType)
-    {
-        const string CanRead = "Everyone who can read the instance can then read that data";
-        const string InStorage = "through the Storage API, where allowedContributors does not apply";
-        return (dataType.RequiresActionToRead, dataType.RequiresActionToWrite) switch
+    /// <summary>Which required action the data type lacks, or null when it has both.</summary>
+    private static string? MissingRequiredActions(DataType dataType) =>
+        (dataType.RequiresActionToRead, dataType.RequiresActionToWrite) switch
         {
             (true, true) => null,
-            (false, true) => ("no actionRequiredToRead", CanRead),
-            (true, false) => (
-                "no actionRequiredToWrite",
-                $"A user who can write to the instance can then change that data {InStorage}"
-            ),
-            (false, false) => (
-                "neither actionRequiredToRead nor actionRequiredToWrite",
-                $"{CanRead}, and a user who can write to it can change that data {InStorage}"
-            ),
+            (false, true) => "no actionRequiredToRead",
+            (true, false) => "no actionRequiredToWrite",
+            (false, false) => "neither actionRequiredToRead nor actionRequiredToWrite",
         };
-    }
 
     /// <summary>
     /// The element's value as XmlSerializer reads a <c>bool</c>: false when the element is absent, and null when the
