@@ -2,18 +2,14 @@ namespace Altinn.App.Analyzers.Signing;
 
 /// <summary>
 /// Checks the signing tasks in <c>config/process/process.bpmn</c> against <c>config/applicationmetadata.json</c> at
-/// build time. The app runs with a signing task that requires no signature, or that does not keep its signatures to
-/// the app, so nothing else shows it.
+/// build time. The app runs with a signing task that requires no signature, or whose signatures others than the app
+/// can change, so nothing else shows it.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class SigningTaskAnalyzer : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        [
-            Diagnostics.Signing.DataTypeNotAppOwned,
-            Diagnostics.Signing.SigningTaskRequiresNoSignature,
-            Diagnostics.Signing.SigningDataTypeNotRestricted,
-        ];
+        [Diagnostics.Signing.DataTypeNotAppOwned, Diagnostics.Signing.SigningTaskRequiresNoSignature];
 
     public override void Initialize(AnalysisContext context)
     {

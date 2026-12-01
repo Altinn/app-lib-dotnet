@@ -11,4 +11,3 @@ ALTINNAPP9999 | General | Warning | Unknown error
 ALTINNAPP0500 | CodeSmells | Warning | CodeSmells
 ALTINNAPP1016 | Process | Warning | Data type must be app-owned
 ALTINNAPP1031 | Process | Warning | Signing task can be completed without a signature
-ALTINNAPP1032 | Process | Warning | Signing data type must require an action to read and write

@@ -57,20 +57,6 @@ public static class Diagnostics
             "Signing task '{0}' requires no signature: {1}. An instance can then leave the task unsigned. {2}. "
                 + "Suppress this warning if a validator of the app's own requires the signatures."
         );
-
-        // The required actions restrict reading as well as writing, where ALTINNAPP1016 is about writing only. '{3}'
-        // is what the data type lacks.
-        public static readonly DiagnosticDescriptor SigningDataTypeNotRestricted = Warning(
-            "ALTINNAPP1032",
-            Category.Process,
-            "Signing data type must require an action to read and write",
-            "Task '{0}' keeps {1} in the data type '{2}', which has {3}. Only a data type that requires an action "
-                + "to read and to write keeps that data to the app. Set actionRequiredToRead and "
-                + "actionRequiredToWrite on the data type to an action, such as 'signature-access', and grant that "
-                + "action to the service owner only in config/authorization/policy.xml. The app then reads and "
-                + "writes the data as the service owner, which needs a Maskinporten client with the scopes "
-                + "altinn:serviceowner/instances.read and altinn:serviceowner/instances.write."
-        );
     }
 
     private const string DocsRoot = "https://docs.altinn.studio/nb/altinn-studio/reference/analysis/";

@@ -13,11 +13,8 @@ public class SigningTaskUtilsTests
 
     private const string NotAppOwned = "ALTINNAPP1016";
     private const string RequiresNoSignature = "ALTINNAPP1031";
-    private const string NotRestricted = "ALTINNAPP1032";
 
     private const string AppOwned = """ "allowedContributors": ["app:owned"] """;
-    private const string Restricted =
-        """ "actionRequiredToRead": "signature-access", "actionRequiredToWrite": "signature-access" """;
     private const string RunDefaultValidator = "<altinn:runDefaultValidator>true</altinn:runDefaultValidator>";
     private const string SigneeProvider =
         "<altinn:signeeProviderId>founders</altinn:signeeProviderId><altinn:signeeStatesDataTypeId>signeeStates</altinn:signeeStatesDataTypeId>";
@@ -27,8 +24,8 @@ public class SigningTaskUtilsTests
     {
         var process = Process(SigningTask("Task_Sign", RunDefaultValidator + SigneeProvider));
         var metadata = Metadata(
-            DataType("signatures", AppOwned, Restricted, """ "minCount": 1 """),
-            DataType("signeeStates", AppOwned, Restricted)
+            DataType("signatures", AppOwned, """ "minCount": 1 """),
+            DataType("signeeStates", AppOwned)
         );
 
         Assert.Empty(Collect(process, metadata));
@@ -60,7 +57,7 @@ public class SigningTaskUtilsTests
     )
     {
         var process = Process(SigningTask("Task_Sign", config));
-        var metadata = Metadata(DataType("signatures", AppOwned, Restricted, dataType));
+        var metadata = Metadata(DataType("signatures", AppOwned, dataType));
 
         var diagnostics = Collect(process, metadata);
 
@@ -97,10 +94,7 @@ public class SigningTaskUtilsTests
             (allowedContributors is null ? "" : $""" "allowedContributors": {allowedContributors} """)
             + (allowedContributors is null || allowedContributers is null ? "" : ",")
             + (allowedContributers is null ? "" : $""" "allowedContributers": {allowedContributers} """);
-        var metadata = Metadata(
-            DataType("signatures", contributors, Restricted),
-            DataType("signeeStates", contributors, Restricted)
-        );
+        var metadata = Metadata(DataType("signatures", contributors), DataType("signeeStates", contributors));
 
         var diagnostics = Collect(process, metadata);
 
@@ -123,42 +117,6 @@ public class SigningTaskUtilsTests
     }
 
     [Theory]
-    [InlineData(Restricted, null)]
-    [InlineData("", "has neither actionRequiredToRead nor actionRequiredToWrite. Only")]
-    [InlineData(""" "actionRequiredToWrite": "signature-access" """, "has no actionRequiredToRead. Only")]
-    [InlineData(""" "actionRequiredToRead": "signature-access" """, "has no actionRequiredToWrite. Only")]
-    // Storage skips the check for a blank action.
-    [InlineData(""" "actionRequiredToRead": " ", "actionRequiredToWrite": null """, "has neither")]
-    public void Signatures_And_Signee_States_Need_A_Data_Type_That_Requires_An_Action_To_Read_And_Write(
-        string dataType,
-        string? expected
-    )
-    {
-        var process = Process(SigningTask("Task_Sign", RunDefaultValidator + SigneeProvider));
-        var metadata = Metadata(
-            DataType("signatures", AppOwned, dataType),
-            DataType("signeeStates", AppOwned, dataType)
-        );
-
-        var diagnostics = Collect(process, metadata);
-
-        if (expected is null)
-        {
-            Assert.Empty(diagnostics);
-            return;
-        }
-
-        Assert.All(diagnostics, d => Assert.Equal(NotRestricted, d.Id));
-        Assert.All(diagnostics, d => Assert.Equal(DiagnosticSeverity.Warning, d.Severity));
-        Assert.All(diagnostics, d => Assert.Contains(expected, d.GetMessage()));
-        Assert.All(diagnostics, d => Assert.Contains("needs a Maskinporten client", d.GetMessage()));
-        Assert.Equal(
-            ["<altinn:signatureDataType", "<altinn:signeeStatesDataTypeId"],
-            diagnostics.Select(d => Text(process, d))
-        );
-    }
-
-    [Theory]
     [InlineData("<altinn:signatureDataType>unknown</altinn:signatureDataType>", "")]
     [InlineData(
         "<altinn:signatureDataType>signatures</altinn:signatureDataType><altinn:runDefaultValidator>yes</altinn:runDefaultValidator>",
@@ -171,7 +129,7 @@ public class SigningTaskUtilsTests
             Task("Task_Sign", "signing", $"<altinn:signatureConfig>{config}</altinn:signatureConfig>")
         );
 
-        Assert.Empty(Collect(process, Metadata(DataType("signatures", AppOwned, Restricted, dataType))));
+        Assert.Empty(Collect(process, Metadata(DataType("signatures", AppOwned, dataType))));
     }
 
     [Fact]
@@ -183,7 +141,7 @@ public class SigningTaskUtilsTests
 
         Assert.Empty(Collect(Process(Task("Task_Other", "myTask", config)), metadata));
         Assert.Equal(
-            [RequiresNoSignature, NotAppOwned, NotRestricted],
+            [RequiresNoSignature, NotAppOwned],
             Collect(Process(Task("Task_Sign", "signing", config)), metadata).Select(d => d.Id)
         );
     }

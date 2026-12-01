@@ -25,12 +25,6 @@ namespace Altinn.App.Analyzers.Signing;
 /// </item>
 /// </list>
 /// </para>
-/// <para>
-/// And only the app may read and write the signatures and signee states. A data type's
-/// <c>actionRequiredToRead</c> and <c>actionRequiredToWrite</c> restrict both, when the policy grants the action to
-/// the service owner only. The app reads and writes a data type that has one as the service owner
-/// (SigningInstanceDataAccessorExtensions).
-/// </para>
 /// The process is read as the runtime deserializes it: the first <c>altinn:taskExtension</c> of a task and the first
 /// <c>altinn:signatureConfig</c> in it. Data types are found by exact id, and the first one wins.
 /// </summary>
@@ -55,8 +49,7 @@ public static class SigningTaskUtils
 
     /// <summary>
     /// Appends a diagnostic for every signing task that requires no signature, and for each data type a signing task
-    /// keeps its signatures and signee states in that is not app-owned or does not require an action to read and to
-    /// write.
+    /// keeps its signatures and signee states in that is not app-owned.
     /// </summary>
     public static void CollectDiagnostics(
         ImmutableArray<AdditionalText> additionalFiles,
@@ -127,11 +120,6 @@ public static class SigningTaskUtils
                 if (!dataType.AppOwned)
                 {
                     Report(Diagnostics.Signing.DataTypeNotAppOwned, element, taskId, what, dataType.Id);
-                }
-
-                if (MissingRequiredActions(dataType) is { } lacks)
-                {
-                    Report(Diagnostics.Signing.SigningDataTypeNotRestricted, element, taskId, what, dataType.Id, lacks);
                 }
             }
         }
@@ -204,16 +192,6 @@ public static class SigningTaskUtils
         );
     }
 
-    /// <summary>Which required action the data type lacks, or null when it has both.</summary>
-    private static string? MissingRequiredActions(DataType dataType) =>
-        (dataType.RequiresActionToRead, dataType.RequiresActionToWrite) switch
-        {
-            (true, true) => null,
-            (false, true) => "no actionRequiredToRead",
-            (true, false) => "no actionRequiredToWrite",
-            (false, false) => "neither actionRequiredToRead nor actionRequiredToWrite",
-        };
-
     /// <summary>
     /// The element's value as XmlSerializer reads a <c>bool</c>: false when the element is absent, and null when the
     /// app cannot read the value.
@@ -280,9 +258,7 @@ public static class SigningTaskUtils
                         id.GetString(),
                         contributors is { Count: 1 } && contributors[0] == AppOwned,
                         Property(item, "taskId") is { Type: JsonType.String } taskId ? taskId.GetString() : null,
-                        MinCount(Property(item, "minCount")),
-                        NamesAnAction(Property(item, "actionRequiredToRead")),
-                        NamesAnAction(Property(item, "actionRequiredToWrite"))
+                        MinCount(Property(item, "minCount"))
                     )
                 );
             }
@@ -324,22 +300,9 @@ public static class SigningTaskUtils
         return isWhole ? (int)number : null;
     }
 
-    /// <summary>Whether Storage requires an action: it skips the check for a value that is null or blank.</summary>
-    private static bool NamesAnAction(JsonValue? value) =>
-        value is { Type: JsonType.String } && !string.IsNullOrWhiteSpace(value.GetString());
-
     /// <param name="Id">The data type's id.</param>
     /// <param name="AppOwned">Whether the contributor list the runtime uses is exactly <c>app:owned</c>.</param>
     /// <param name="TaskId">The task the data type is bound to, or null.</param>
     /// <param name="MinCount">0 when absent, and null when it is not a whole number.</param>
-    /// <param name="RequiresActionToRead">Whether <c>actionRequiredToRead</c> names an action.</param>
-    /// <param name="RequiresActionToWrite">Whether <c>actionRequiredToWrite</c> names an action.</param>
-    private sealed record DataType(
-        string Id,
-        bool AppOwned,
-        string? TaskId,
-        int? MinCount,
-        bool RequiresActionToRead,
-        bool RequiresActionToWrite
-    );
+    private sealed record DataType(string Id, bool AppOwned, string? TaskId, int? MinCount);
 }
