@@ -160,8 +160,8 @@ public class SigningTaskUtilsTests
 
         Assert.Contains(expectedFix, diagnostic.GetMessage());
         Assert.EndsWith(
-            "Add ALTINNAPP1031 to <NoWarn> in the project file if a validator of the app's own requires the "
-                + "signatures.",
+            "Add ALTINNAPP1031 to <NoWarn> in the project file only if a validator of the app's own requires "
+                + "the signatures of every signing task.",
             diagnostic.GetMessage()
         );
     }
@@ -201,6 +201,18 @@ public class SigningTaskUtilsTests
             );
 
         Assert.Single(Collect(process, Metadata(DataType("signatures", AppOwned))));
+    }
+
+    [Fact]
+    public void An_Element_That_Holds_Only_Whitespace_Is_Read_As_Empty()
+    {
+        var process = Process(
+            SigningTask("Task_Sign", RunDefaultValidator + "<altinn:signeeProviderId>\n  </altinn:signeeProviderId>")
+        );
+
+        var diagnostic = Assert.Single(Collect(process, Metadata(DataType("signatures", AppOwned))));
+
+        Assert.DoesNotContain("signee provider", diagnostic.GetMessage());
     }
 
     [Fact]

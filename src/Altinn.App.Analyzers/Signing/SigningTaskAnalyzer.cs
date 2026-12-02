@@ -33,7 +33,10 @@ public sealed class SigningTaskAnalyzer : DiagnosticAnalyzer
                 diagnostics
             );
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception)
+            when (exception is not OperationCanceledException
+                || !compilationContext.CancellationToken.IsCancellationRequested
+            )
         {
             // A file the checks cannot read is not theirs to report, and must not surface as AD0001 in a build
             // that passed before.

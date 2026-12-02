@@ -73,7 +73,12 @@ public static class SigningTaskUtils
         try
         {
             // The checks need no DTD, and the compiler must not fetch one that the file names.
-            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null };
+            var settings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Ignore,
+                XmlResolver = null,
+                IgnoreWhitespace = true,
+            };
             using var reader = XmlReader.Create(new StringReader(processContent), settings);
             document = XDocument.Load(reader, LoadOptions.SetLineInfo);
         }
