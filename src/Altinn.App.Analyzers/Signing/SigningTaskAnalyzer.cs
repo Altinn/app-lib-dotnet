@@ -25,11 +25,20 @@ public sealed class SigningTaskAnalyzer : DiagnosticAnalyzer
             return;
 
         var diagnostics = new List<Diagnostic>();
-        SigningTaskUtils.CollectDiagnostics(
-            compilationContext.Options.AdditionalFiles,
-            compilationContext.CancellationToken,
-            diagnostics
-        );
+        try
+        {
+            SigningTaskUtils.CollectDiagnostics(
+                compilationContext.Options.AdditionalFiles,
+                compilationContext.CancellationToken,
+                diagnostics
+            );
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // A file the checks cannot read is not theirs to report, and must not surface as AD0001 in a build
+            // that passed before.
+            return;
+        }
 
         foreach (var diagnostic in diagnostics)
         {

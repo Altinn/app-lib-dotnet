@@ -18,7 +18,7 @@ namespace Altinn.App.Analyzers.Signing;
 /// <list type="bullet">
 /// <item>
 /// SigningTaskValidator, which runs only when <c>runDefaultValidator</c> is true. It requires the <c>minCount</c> of
-/// the signature data type, and a signature from every signee of a signee provider.
+/// the signature data type, and a signature from every signee of a signee provider, which can name none.
 /// </item>
 /// <item>
 /// DefaultTaskValidator, which requires the <c>minCount</c> of a data type only in the task its <c>taskId</c> names.
@@ -72,7 +72,10 @@ public static class SigningTaskUtils
         XDocument document;
         try
         {
-            document = XDocument.Parse(processContent, LoadOptions.SetLineInfo);
+            // The checks need no DTD, and the compiler must not fetch one that the file names.
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null };
+            using var reader = XmlReader.Create(new StringReader(processContent), settings);
+            document = XDocument.Load(reader, LoadOptions.SetLineInfo);
         }
         catch (XmlException)
         {
@@ -150,28 +153,28 @@ public static class SigningTaskUtils
             return null;
         }
 
-        // An empty signeeProviderId names no provider, so no signees are resolved (SigneeContextsManager), and an
-        // empty signeeStatesDataTypeId means none are read back.
-        var hasSignees =
-            !string.IsNullOrEmpty(config.Element(_altinn + "signeeProviderId")?.Value)
-            && !string.IsNullOrEmpty(config.Element(_altinn + "signeeStatesDataTypeId")?.Value);
         var minCountAppliesInTask = dataTypes.Exists(d =>
             d.Id == signatureDataTypeId && d.MinCount > 0 && d.TaskId == taskId
         );
-        if (minCountAppliesInTask || (runDefaultValidator && (minCount > 0 || hasSignees)))
+        if (minCountAppliesInTask || (runDefaultValidator && minCount > 0))
         {
             return null;
         }
 
         var signatures = $"the data type '{signatureDataTypeId}'";
         const string Setting = "<altinn:signatureConfig><altinn:runDefaultValidator>";
+        const string SetMinCount = "the data type's minCount to the fewest signatures the task needs, 1 or more";
         var anchor = runDefaultValidatorElement ?? config;
         if (runDefaultValidator)
         {
+            // Every signee must then sign, but only a minCount holds when the signee provider names no signees.
+            var hasSigneeProvider = !string.IsNullOrEmpty(config.Element(_altinn + "signeeProviderId")?.Value);
             return (
                 anchor,
-                $"{signatures} has no minCount above 0, and the task has no signee provider whose signees must sign",
-                "Set the data type's minCount to the number of signatures the task needs"
+                hasSigneeProvider
+                    ? $"{signatures} has no minCount above 0, and the signee provider can name no signees"
+                    : $"{signatures} has no minCount above 0",
+                $"Set {SetMinCount}"
             );
         }
 
@@ -179,7 +182,7 @@ public static class SigningTaskUtils
         {
             return (
                 anchor,
-                $"{Setting} is not true, and the minCount of {signatures} applies only in the task that its taskId names",
+                $"{Setting} is not true, and the minCount of {signatures} applies only in a task that its taskId binds it to",
                 $"Set {Setting} to true"
             );
         }
@@ -187,9 +190,7 @@ public static class SigningTaskUtils
         return (
             anchor,
             $"{Setting} is not true, and {signatures} has no minCount above 0",
-            hasSignees
-                ? $"Set {Setting} to true, which requires every signee to sign"
-                : $"Set {Setting} to true, and the data type's minCount to the number of signatures the task needs"
+            $"Set {Setting} to true, and {SetMinCount}"
         );
     }
 
@@ -216,8 +217,11 @@ public static class SigningTaskUtils
 
     private static AdditionalText? Single(ImmutableArray<AdditionalText> files, string relativePath)
     {
+        // A whole path segment, so that a file in a folder such as old-config is not taken for the app's.
         var matches = files
-            .Where(f => f.Path.Replace('\\', '/').EndsWith(relativePath, StringComparison.OrdinalIgnoreCase))
+            .Where(f =>
+                ("/" + f.Path.Replace('\\', '/')).EndsWith("/" + relativePath, StringComparison.OrdinalIgnoreCase)
+            )
             .ToList();
         return matches.Count == 1 ? matches[0] : null;
     }

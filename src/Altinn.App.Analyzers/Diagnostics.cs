@@ -55,7 +55,8 @@ public static class Diagnostics
             Category.Process,
             "Signing task can be completed without a signature",
             "Signing task '{0}' requires no signature: {1}. An instance can then leave the task unsigned. {2}. "
-                + "Suppress this warning if a validator of the app's own requires the signatures."
+                + "Add ALTINNAPP1031 to <NoWarn> in the project file if a validator of the app's own requires the "
+                + "signatures."
         );
     }
 

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using Altinn.App.Analyzers.Signing;
 using Altinn.App.Analyzers.Tests.Fixtures;
 using Microsoft.CodeAnalysis;
@@ -32,28 +33,32 @@ public class SigningTaskUtilsTests
     }
 
     [Theory]
-    // The default validator requires the minCount, and every signee of a signee provider.
+    // The default validator requires the minCount.
     [InlineData(RunDefaultValidator, """ "minCount": 1 """, null)]
-    [InlineData(RunDefaultValidator + SigneeProvider, "", null)]
+    [InlineData(RunDefaultValidator + SigneeProvider, """ "minCount": 1 """, null)]
     [InlineData("<altinn:runDefaultValidator> 1 </altinn:runDefaultValidator>", """ "minCount": 1 """, null)]
-    [InlineData(RunDefaultValidator, "", "has no minCount above 0, and the task has no signee provider")]
+    [InlineData(RunDefaultValidator, "", "the data type 'signatures' has no minCount above 0. An instance")]
+    // It also requires every signee of a signee provider to sign, which holds only when the provider names one.
+    [InlineData(
+        RunDefaultValidator + SigneeProvider,
+        "",
+        "has no minCount above 0, and the signee provider can name no signees"
+    )]
     // An empty signeeProviderId names no provider.
     [InlineData(
         RunDefaultValidator
             + "<altinn:signeeProviderId/><altinn:signeeStatesDataTypeId>signeeStates</altinn:signeeStatesDataTypeId>",
         "",
-        "has no minCount above 0, and the task has no signee provider"
-    )]
-    // A signee provider resolves signees only with a data type to keep them in.
-    [InlineData(
-        RunDefaultValidator + "<altinn:signeeProviderId>founders</altinn:signeeProviderId>",
-        "",
-        "has no minCount above 0, and the task has no signee provider"
+        "has no minCount above 0. An instance"
     )]
     // Without it, a minCount applies only in the task the data type's taskId names.
     [InlineData("", """ "minCount": 1, "taskId": "Task_Sign" """, null)]
-    [InlineData("", """ "minCount": 1 """, "applies only in the task that its taskId names")]
-    [InlineData("", """ "minCount": 1, "taskId": "Task_Other" """, "applies only in the task that its taskId names")]
+    [InlineData("", """ "minCount": 1 """, "applies only in a task that its taskId binds it to")]
+    [InlineData(
+        "",
+        """ "minCount": 1, "taskId": "Task_Other" """,
+        "applies only in a task that its taskId binds it to"
+    )]
     [InlineData("", "", "is not true, and the data type 'signatures' has no minCount above 0")]
     [InlineData("", """ "taskId": "Task_Sign" """, "is not true, and the data type 'signatures' has no minCount")]
     [InlineData(SigneeProvider, "", "is not true, and the data type 'signatures' has no minCount above 0")]
@@ -101,7 +106,10 @@ public class SigningTaskUtilsTests
             (allowedContributors is null ? "" : $""" "allowedContributors": {allowedContributors} """)
             + (allowedContributors is null || allowedContributers is null ? "" : ",")
             + (allowedContributers is null ? "" : $""" "allowedContributers": {allowedContributers} """);
-        var metadata = Metadata(DataType("signatures", contributors), DataType("signeeStates", contributors));
+        var metadata = Metadata(
+            DataType("signatures", contributors, """ "minCount": 1 """),
+            DataType("signeeStates", contributors)
+        );
 
         var diagnostics = Collect(process, metadata);
 
@@ -139,6 +147,25 @@ public class SigningTaskUtilsTests
         Assert.Empty(Collect(process, Metadata(DataType("signatures", AppOwned, dataType))));
     }
 
+    [Theory]
+    [InlineData("", "", "to true, and the data type's minCount to the fewest signatures the task needs, 1 or more.")]
+    [InlineData(SigneeProvider, "", "to true, and the data type's minCount to the fewest signatures the task needs")]
+    [InlineData(RunDefaultValidator + SigneeProvider, "", "Set the data type's minCount to the fewest signatures")]
+    [InlineData("", """ "minCount": 1 """, "Set <altinn:signatureConfig><altinn:runDefaultValidator> to true.")]
+    public void The_Fix_Is_What_The_Task_Lacks(string config, string dataType, string expectedFix)
+    {
+        var process = Process(SigningTask("Task_Sign", config));
+
+        var diagnostic = Assert.Single(Collect(process, Metadata(DataType("signatures", AppOwned, dataType))));
+
+        Assert.Contains(expectedFix, diagnostic.GetMessage());
+        Assert.EndsWith(
+            "Add ALTINNAPP1031 to <NoWarn> in the project file if a validator of the app's own requires the "
+                + "signatures.",
+            diagnostic.GetMessage()
+        );
+    }
+
     [Fact]
     public void Only_Signing_Tasks_Are_Checked()
     {
@@ -162,6 +189,59 @@ public class SigningTaskUtilsTests
         Assert.Empty(Collect("<not-xml", metadata));
         Assert.Empty(Collect(process, "{ not json"));
         Assert.Empty(Collect(process, """{ "id": "ttd/app" }"""));
+    }
+
+    [Fact]
+    public void A_Process_File_With_A_Document_Type_Is_Read_Without_It()
+    {
+        var process = Process(SigningTask("Task_Sign", ""))
+            .Replace(
+                "<bpmn:definitions",
+                """<!DOCTYPE definitions SYSTEM "http://localhost:1/none.dtd">""" + "\n<bpmn:definitions"
+            );
+
+        Assert.Single(Collect(process, Metadata(DataType("signatures", AppOwned))));
+    }
+
+    [Fact]
+    public void Only_The_Files_In_The_Config_Folder_Are_Read()
+    {
+        var process = Process(SigningTask("Task_Sign", ""));
+        var diagnostics = new List<Diagnostic>();
+
+        SigningTaskUtils.CollectDiagnostics(
+            ImmutableArray.Create<AdditionalText>(
+                new InMemoryAdditionalText(ProcessPath, process),
+                new InMemoryAdditionalText(MetadataPath, Metadata(DataType("signatures", AppOwned))),
+                new InMemoryAdditionalText(AppRoot + "old-config/applicationmetadata.json", "{}"),
+                new InMemoryAdditionalText(AppRoot + "old-config/process/process.bpmn", "<old />")
+            ),
+            CancellationToken.None,
+            diagnostics
+        );
+
+        Assert.Single(diagnostics);
+    }
+
+    [Fact]
+    public void A_Fractional_MinCount_Is_Read_The_Same_In_Every_Culture()
+    {
+        var process = Process(SigningTask("Task_Sign", RunDefaultValidator));
+        var metadata = Metadata(
+            DataType("signatures", """ "minCount": 1 """),
+            DataType("other", """ "minCount": 1.5 """)
+        );
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("nb-NO");
+
+            Assert.Equal(NotAppOwned, Assert.Single(Collect(process, metadata)).Id);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     private static List<Diagnostic> Collect(string process, string metadata)
