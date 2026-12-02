@@ -36,6 +36,30 @@ public static class Diagnostics
         );
     }
 
+    public static class Signing
+    {
+        // Warnings, since none of these stop a v8 app from running. '{1}' is what the task keeps in the data type.
+        public static readonly DiagnosticDescriptor DataTypeNotAppOwned = Warning(
+            "ALTINNAPP1016",
+            Category.Process,
+            "Data type must be app-owned",
+            "Task '{0}' keeps {1} in the data type '{2}', whose allowedContributors is not exactly [\"app:owned\"]. "
+                + "Parties other than the app may be able to change that data through the app's API. Set "
+                + "allowedContributors to [\"app:owned\"], and remove any non-empty allowedContributers."
+        );
+
+        // Validation is what keeps an unsigned instance in a signing task. The analyzer cannot see whether a
+        // validator of the app's own requires the signatures. '{1}' says what does not apply, '{2}' how to fix it.
+        public static readonly DiagnosticDescriptor SigningTaskRequiresNoSignature = Warning(
+            "ALTINNAPP1031",
+            Category.Process,
+            "Signing task can be completed without a signature",
+            "Signing task '{0}' requires no signature: {1}. An instance can then leave the task unsigned. {2}. "
+                + "Add ALTINNAPP1031 to <NoWarn> in the project file only if a validator of the app's own requires "
+                + "the signatures of every signing task."
+        );
+    }
+
     private const string DocsRoot = "https://docs.altinn.studio/nb/altinn-studio/reference/analysis/";
     private const string RulesRoot = DocsRoot + "rules/";
 
@@ -58,5 +82,6 @@ public static class Diagnostics
         public const string General = nameof(General);
         public const string Metadata = nameof(Metadata);
         public const string CodeSmells = nameof(CodeSmells);
+        public const string Process = nameof(Process);
     }
 }
