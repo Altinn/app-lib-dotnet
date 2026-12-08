@@ -31,8 +31,9 @@ namespace Altinn.App.Analyzers.Signing;
 /// </summary>
 public static class SigningTaskUtils
 {
-    private const string ProcessPath = "config/process/process.bpmn";
-    private const string MetadataPath = "config/applicationmetadata.json";
+    private const string ConfigFolder = "config/";
+    private const string ProcessPath = ConfigFolder + "process/process.bpmn";
+    private const string MetadataPath = ConfigFolder + "applicationmetadata.json";
     private const string SigningTaskType = "signing";
     private const string AppOwned = "app:owned";
 
@@ -147,7 +148,7 @@ public static class SigningTaskUtils
     )
     {
         var signatureDataTypeElement = config.Element(_altinn + "signatureDataType");
-        if (signatureDataTypeElement?.Value is not { Length: > 0 } signatureDataTypeId)
+        if (signatureDataTypeElement?.Value is not { } signatureDataTypeId)
         {
             return null;
         }
@@ -165,12 +166,13 @@ public static class SigningTaskUtils
         {
             // SigningTaskValidator fails without the data type, so no instance leaves the task when it runs.
             const string DataTypeSetting = "<altinn:signatureConfig><altinn:signatureDataType>";
+            var names = signatureDataTypeId.Length > 0 ? $"names '{signatureDataTypeId}', which" : "is empty, so it";
             return runDefaultValidator
                 ? null
                 : (
                     signatureDataTypeElement,
-                    $"{DataTypeSetting} names '{signatureDataTypeId}', which is not the id of a data type in "
-                        + $"{MetadataPath}, and {Setting} is not true",
+                    $"{DataTypeSetting} {names} is not the id of a data type in {MetadataPath}, and {Setting} is "
+                        + "not true",
                     $"Set {DataTypeSetting} to the id of the data type the task keeps its signatures in"
                 );
         }
@@ -244,8 +246,9 @@ public static class SigningTaskUtils
     /// <summary>
     /// The file the app reads: the one at <paramref name="relativePath"/> in the project directory. The additional
     /// files hold every file in the config folder, which can include a copy of the file further down. When the
-    /// project directory is not known, or the compiler spells the path another way, it is the only file whose path
-    /// ends with <paramref name="relativePath"/>, and null when there are more.
+    /// project directory is not known, or the compiler spells the path another way, it is the file whose path ends
+    /// with <paramref name="relativePath"/> and whose config folder holds every other such file. Null when there is
+    /// none.
     /// </summary>
     private static AdditionalText? AppFile(
         ImmutableArray<AdditionalText> files,
@@ -267,11 +270,19 @@ public static class SigningTaskUtils
 
         // A whole path segment, so that a file in a folder such as old-config is not taken for the app's.
         var matches = files
-            .Where(f =>
-                ("/" + f.Path.Replace('\\', '/')).EndsWith("/" + relativePath, StringComparison.OrdinalIgnoreCase)
-            )
+            .Select(f => (File: f, Path: "/" + f.Path.Replace('\\', '/')))
+            .Where(m => m.Path.EndsWith("/" + relativePath, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(m => m.Path.Length)
             .ToList();
-        return matches.Count == 1 ? matches[0] : null;
+        if (matches.Count == 0)
+        {
+            return null;
+        }
+
+        var configFolder = matches[0].Path.Substring(0, matches[0].Path.Length - relativePath.Length) + ConfigFolder;
+        return matches.Skip(1).All(m => m.Path.StartsWith(configFolder, StringComparison.OrdinalIgnoreCase))
+            ? matches[0].File
+            : null;
     }
 
     /// <summary>

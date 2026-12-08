@@ -134,7 +134,7 @@ public class SigningTaskUtilsTests
     [Theory]
     // The default validator fails without the data type, so no instance leaves the task.
     [InlineData("<altinn:signatureDataType>unknown</altinn:signatureDataType>" + RunDefaultValidator, "")]
-    [InlineData("<altinn:signatureDataType></altinn:signatureDataType>", "")]
+    [InlineData("<altinn:signatureDataType></altinn:signatureDataType>" + RunDefaultValidator, "")]
     [InlineData(
         "<altinn:signatureDataType>signatures</altinn:signatureDataType><altinn:runDefaultValidator>yes</altinn:runDefaultValidator>",
         ""
@@ -174,6 +174,27 @@ public class SigningTaskUtilsTests
                 + "is not true. An instance can then leave the task unsigned. Set "
                 + "<altinn:signatureConfig><altinn:signatureDataType> to the id of the data type the task keeps its "
                 + "signatures in. Add ALTINNAPP1031",
+            diagnostic.GetMessage()
+        );
+    }
+
+    [Theory]
+    [InlineData("<altinn:signatureDataType></altinn:signatureDataType>")]
+    [InlineData("<altinn:signatureDataType/>")]
+    [InlineData("<altinn:signatureDataType>\n  </altinn:signatureDataType>")]
+    public void An_Empty_Signature_Data_Type_Requires_No_Signature(string config)
+    {
+        var process = Process(
+            Task("Task_Sign", "signing", $"<altinn:signatureConfig>{config}</altinn:signatureConfig>")
+        );
+
+        var diagnostic = Assert.Single(Collect(process, Metadata(DataType("signatures", AppOwned))));
+
+        Assert.Equal(RequiresNoSignature, diagnostic.Id);
+        Assert.Contains(
+            "<altinn:signatureConfig><altinn:signatureDataType> is empty, so it is not the id of a data type in "
+                + "config/applicationmetadata.json, and <altinn:signatureConfig><altinn:runDefaultValidator> is not "
+                + "true. An instance",
             diagnostic.GetMessage()
         );
     }
@@ -293,8 +314,12 @@ public class SigningTaskUtilsTests
         Assert.Single(diagnostics);
     }
 
-    [Fact]
-    public void Copies_Further_Down_In_The_Config_Folder_Are_Not_The_Apps_Files()
+    [Theory]
+    [InlineData(AppRoot)]
+    // The compiler can spell the project directory another way than the build does, such as through a link.
+    [InlineData("/private" + AppRoot)]
+    [InlineData(null)]
+    public void Copies_Further_Down_In_The_Config_Folder_Are_Not_The_Apps_Files(string? projectDirectory)
     {
         var process = Process(SigningTask("Task_Sign", ""));
         var diagnostics = new List<Diagnostic>();
@@ -304,14 +329,58 @@ public class SigningTaskUtilsTests
                 new InMemoryAdditionalText(AppRoot + "config/backup/config/applicationmetadata.json", "{}"),
                 new InMemoryAdditionalText(AppRoot + "config/backup/config/process/process.bpmn", "<old />"),
                 new InMemoryAdditionalText(ProcessPath, process),
+                new InMemoryAdditionalText(MetadataPath, Metadata(DataType("signatures", AppOwned))),
                 new InMemoryAdditionalText(MetadataPath, Metadata(DataType("signatures", AppOwned)))
             ),
-            AppRoot,
+            projectDirectory,
             CancellationToken.None,
             diagnostics
         );
 
         Assert.Equal(ProcessPath, Assert.Single(diagnostics).Location.GetLineSpan().Path);
+    }
+
+    [Fact]
+    public void Files_Of_Two_Config_Folders_Report_Nothing_When_The_Project_Directory_Is_Not_Known()
+    {
+        var process = Process(SigningTask("Task_Sign", ""));
+        var metadata = Metadata(DataType("signatures", AppOwned));
+        var diagnostics = new List<Diagnostic>();
+
+        SigningTaskUtils.CollectDiagnostics(
+            ImmutableArray.Create<AdditionalText>(
+                new InMemoryAdditionalText(ProcessPath, process),
+                new InMemoryAdditionalText(MetadataPath, metadata),
+                new InMemoryAdditionalText("/repo/Other/config/process/process.bpmn", process),
+                new InMemoryAdditionalText("/repo/Other/config/applicationmetadata.json", metadata)
+            ),
+            null,
+            CancellationToken.None,
+            diagnostics
+        );
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void A_File_Cut_Short_Anywhere_Reports_Nothing()
+    {
+        var process = Process(SigningTask("Task_Sign", RunDefaultValidator + SigneeProvider));
+        var metadata = Metadata(
+            DataType("signatures", AppOwned, """ "minCount": 1, "taskId": "Task_\"Sign\u0041" """),
+            DataType("signeeStates", AppOwned)
+        );
+        Assert.Empty(Collect(process, metadata));
+
+        for (var length = 0; length < metadata.Length; length++)
+        {
+            Assert.Empty(Collect(process, metadata.Substring(0, length)));
+        }
+
+        for (var length = 0; length < process.Length; length++)
+        {
+            Assert.Empty(Collect(process.Substring(0, length), metadata));
+        }
     }
 
     [Fact]

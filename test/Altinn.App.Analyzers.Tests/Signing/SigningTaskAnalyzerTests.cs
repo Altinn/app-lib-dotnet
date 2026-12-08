@@ -82,6 +82,18 @@ public class SigningTaskAnalyzerTests
         Assert.Contains("SigningTaskAnalyzer: InvalidOperationException: no text", diagnostic.GetMessage());
     }
 
+    [Fact]
+    public async Task A_File_That_Cannot_Be_Parsed_Is_Not_A_Fault_In_The_Checks()
+    {
+        var diagnostics = await Analyze(
+            _altinnApp,
+            new InMemoryAdditionalText(ProcessPath, Process),
+            new InMemoryAdditionalText(MetadataPath, "{ \"id\": \"")
+        );
+
+        Assert.Empty(diagnostics);
+    }
+
     private static async Task<ImmutableArray<Diagnostic>> Analyze(
         Dictionary<string, string> globalOptions,
         params AdditionalText[] additionalFiles
