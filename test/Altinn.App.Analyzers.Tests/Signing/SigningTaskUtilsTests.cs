@@ -132,19 +132,73 @@ public class SigningTaskUtilsTests
     }
 
     [Theory]
-    [InlineData("<altinn:signatureDataType>unknown</altinn:signatureDataType>", "")]
+    // The default validator fails without the data type, so no instance leaves the task.
+    [InlineData("<altinn:signatureDataType>unknown</altinn:signatureDataType>" + RunDefaultValidator, "")]
+    [InlineData("<altinn:signatureDataType></altinn:signatureDataType>", "")]
     [InlineData(
         "<altinn:signatureDataType>signatures</altinn:signatureDataType><altinn:runDefaultValidator>yes</altinn:runDefaultValidator>",
         ""
     )]
     [InlineData("<altinn:signatureDataType>signatures</altinn:signatureDataType>", """ "minCount": "1" """)]
-    public void A_Configuration_The_App_Cannot_Read_Is_Left_Alone(string config, string dataType)
+    public void A_Configuration_The_App_Fails_On_Is_Left_Alone(string config, string dataType)
     {
         var process = Process(
             Task("Task_Sign", "signing", $"<altinn:signatureConfig>{config}</altinn:signatureConfig>")
         );
 
         Assert.Empty(Collect(process, Metadata(DataType("signatures", AppOwned, dataType))));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<altinn:runDefaultValidator>false</altinn:runDefaultValidator>")]
+    public void A_Signature_Data_Type_That_Does_Not_Exist_Requires_No_Signature(string config)
+    {
+        var process = Process(
+            Task(
+                "Task_Sign",
+                "signing",
+                $"<altinn:signatureConfig><altinn:signatureDataType>signaturs</altinn:signatureDataType>{config}</altinn:signatureConfig>"
+            )
+        );
+
+        var diagnostic = Assert.Single(
+            Collect(process, Metadata(DataType("signatures", AppOwned, """ "minCount": 1 """)))
+        );
+
+        Assert.Equal(RequiresNoSignature, diagnostic.Id);
+        Assert.Equal("<altinn:signatureDataType", Text(process, diagnostic));
+        Assert.Contains(
+            "<altinn:signatureConfig><altinn:signatureDataType> names 'signaturs', which is not the id of a data "
+                + "type in config/applicationmetadata.json, and <altinn:signatureConfig><altinn:runDefaultValidator> "
+                + "is not true. An instance can then leave the task unsigned. Set "
+                + "<altinn:signatureConfig><altinn:signatureDataType> to the id of the data type the task keeps its "
+                + "signatures in. Add ALTINNAPP1031",
+            diagnostic.GetMessage()
+        );
+    }
+
+    [Theory]
+    [InlineData(""" "minCount": 1, "MinCount": 0 """, AppOwned, RequiresNoSignature)]
+    [InlineData(""" "minCount": 0, "MINCOUNT": 1 """, AppOwned, null)]
+    [InlineData(
+        """ "minCount": 1 """,
+        """ "allowedContributors": ["app:owned"], "AllowedContributors": [] """,
+        NotAppOwned
+    )]
+    [InlineData(""" "minCount": 1 """, """ "AllowedContributors": [], "allowedContributors": ["app:owned"] """, null)]
+    public void Of_Two_Properties_With_The_Same_Name_The_Last_Is_Read(
+        string minCount,
+        string contributors,
+        string? expected
+    )
+    {
+        var process = Process(SigningTask("Task_Sign", RunDefaultValidator));
+
+        var diagnostics = Collect(process, Metadata(DataType("signatures", contributors, minCount)));
+
+        string[] expectedIds = expected is null ? [] : [expected];
+        Assert.Equal(expectedIds, diagnostics.Select(d => d.Id));
     }
 
     [Theory]
@@ -215,8 +269,11 @@ public class SigningTaskUtilsTests
         Assert.DoesNotContain("signee provider", diagnostic.GetMessage());
     }
 
-    [Fact]
-    public void Only_The_Files_In_The_Config_Folder_Are_Read()
+    [Theory]
+    [InlineData(AppRoot)]
+    [InlineData(@"\repo\App")]
+    [InlineData(null)]
+    public void Only_The_Files_In_The_Config_Folder_Are_Read(string? projectDirectory)
     {
         var process = Process(SigningTask("Task_Sign", ""));
         var diagnostics = new List<Diagnostic>();
@@ -228,11 +285,33 @@ public class SigningTaskUtilsTests
                 new InMemoryAdditionalText(AppRoot + "old-config/applicationmetadata.json", "{}"),
                 new InMemoryAdditionalText(AppRoot + "old-config/process/process.bpmn", "<old />")
             ),
+            projectDirectory,
             CancellationToken.None,
             diagnostics
         );
 
         Assert.Single(diagnostics);
+    }
+
+    [Fact]
+    public void Copies_Further_Down_In_The_Config_Folder_Are_Not_The_Apps_Files()
+    {
+        var process = Process(SigningTask("Task_Sign", ""));
+        var diagnostics = new List<Diagnostic>();
+
+        SigningTaskUtils.CollectDiagnostics(
+            ImmutableArray.Create<AdditionalText>(
+                new InMemoryAdditionalText(AppRoot + "config/backup/config/applicationmetadata.json", "{}"),
+                new InMemoryAdditionalText(AppRoot + "config/backup/config/process/process.bpmn", "<old />"),
+                new InMemoryAdditionalText(ProcessPath, process),
+                new InMemoryAdditionalText(MetadataPath, Metadata(DataType("signatures", AppOwned)))
+            ),
+            AppRoot,
+            CancellationToken.None,
+            diagnostics
+        );
+
+        Assert.Equal(ProcessPath, Assert.Single(diagnostics).Location.GetLineSpan().Path);
     }
 
     [Fact]
@@ -264,6 +343,7 @@ public class SigningTaskUtilsTests
                 new InMemoryAdditionalText(ProcessPath, process),
                 new InMemoryAdditionalText(MetadataPath, metadata)
             ),
+            AppRoot,
             CancellationToken.None,
             diagnostics
         );

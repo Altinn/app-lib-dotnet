@@ -26,7 +26,8 @@ namespace Altinn.App.Analyzers.Signing;
 /// </list>
 /// </para>
 /// The process is read as the runtime deserializes it: the first <c>altinn:taskExtension</c> of a task and the first
-/// <c>altinn:signatureConfig</c> in it. Data types are found by exact id, and the first one wins.
+/// <c>altinn:signatureConfig</c> in it. Data types are found by exact id, and the first one wins. Of two properties
+/// with the same name in a data type, the last one wins.
 /// </summary>
 public static class SigningTaskUtils
 {
@@ -49,18 +50,20 @@ public static class SigningTaskUtils
 
     /// <summary>
     /// Appends a diagnostic for every signing task that requires no signature, and for each data type a signing task
-    /// keeps its signatures and signee states in that is not app-owned.
+    /// keeps its signatures and signee states in that is not app-owned. <paramref name="projectDirectory"/> is the
+    /// directory of the app's project file, or null when it is not known.
     /// </summary>
     public static void CollectDiagnostics(
         ImmutableArray<AdditionalText> additionalFiles,
+        string? projectDirectory,
         CancellationToken token,
         List<Diagnostic> diagnostics
     )
     {
-        // Without exactly one of each there is nothing to reason about; the app does not start then.
+        // Without both there is nothing to reason about; the app does not start then.
         if (
-            Single(additionalFiles, ProcessPath) is not { } processFile
-            || Single(additionalFiles, MetadataPath) is not { } metadataFile
+            AppFile(additionalFiles, projectDirectory, ProcessPath) is not { } processFile
+            || AppFile(additionalFiles, projectDirectory, MetadataPath) is not { } metadataFile
             || processFile.GetText(token)?.ToString() is not { } processContent
             || metadataFile.GetText(token)?.ToString() is not { } metadataContent
             || ReadDataTypes(metadataContent) is not { } dataTypes
@@ -135,7 +138,7 @@ public static class SigningTaskUtils
 
     /// <summary>
     /// Why nothing requires a signature in the task and how to fix it, or null when something does. A configuration
-    /// the app cannot read is left alone.
+    /// the app fails on is left alone.
     /// </summary>
     private static (XElement Anchor, string Reason, string Fix)? FindUnenforced(
         XElement config,
@@ -143,17 +146,36 @@ public static class SigningTaskUtils
         List<DataType> dataTypes
     )
     {
-        // SigningTaskValidator reads the first data type with the id, DefaultTaskValidator every one.
-        if (
-            config.Element(_altinn + "signatureDataType")?.Value is not { } signatureDataTypeId
-            || dataTypes.Find(d => d.Id == signatureDataTypeId) is not { MinCount: { } minCount }
-        )
+        var signatureDataTypeElement = config.Element(_altinn + "signatureDataType");
+        if (signatureDataTypeElement?.Value is not { Length: > 0 } signatureDataTypeId)
         {
             return null;
         }
 
         var runDefaultValidatorElement = config.Element(_altinn + "runDefaultValidator");
         if (ReadBoolean(runDefaultValidatorElement) is not { } runDefaultValidator)
+        {
+            return null;
+        }
+
+        const string Setting = "<altinn:signatureConfig><altinn:runDefaultValidator>";
+
+        // SigningTaskValidator reads the first data type with the id, DefaultTaskValidator every one.
+        if (dataTypes.Find(d => d.Id == signatureDataTypeId) is not { } signatureDataType)
+        {
+            // SigningTaskValidator fails without the data type, so no instance leaves the task when it runs.
+            const string DataTypeSetting = "<altinn:signatureConfig><altinn:signatureDataType>";
+            return runDefaultValidator
+                ? null
+                : (
+                    signatureDataTypeElement,
+                    $"{DataTypeSetting} names '{signatureDataTypeId}', which is not the id of a data type in "
+                        + $"{MetadataPath}, and {Setting} is not true",
+                    $"Set {DataTypeSetting} to the id of the data type the task keeps its signatures in"
+                );
+        }
+
+        if (signatureDataType.MinCount is not { } minCount)
         {
             return null;
         }
@@ -167,7 +189,6 @@ public static class SigningTaskUtils
         }
 
         var signatures = $"the data type '{signatureDataTypeId}'";
-        const string Setting = "<altinn:signatureConfig><altinn:runDefaultValidator>";
         const string SetMinCount = "the data type's minCount to the fewest signatures the task needs, 1 or more";
         var anchor = runDefaultValidatorElement ?? config;
         if (runDefaultValidator)
@@ -220,8 +241,30 @@ public static class SigningTaskUtils
         }
     }
 
-    private static AdditionalText? Single(ImmutableArray<AdditionalText> files, string relativePath)
+    /// <summary>
+    /// The file the app reads: the one at <paramref name="relativePath"/> in the project directory. The additional
+    /// files hold every file in the config folder, which can include a copy of the file further down. When the
+    /// project directory is not known, or the compiler spells the path another way, it is the only file whose path
+    /// ends with <paramref name="relativePath"/>, and null when there are more.
+    /// </summary>
+    private static AdditionalText? AppFile(
+        ImmutableArray<AdditionalText> files,
+        string? projectDirectory,
+        string relativePath
+    )
     {
+        if (projectDirectory is not null)
+        {
+            var path = projectDirectory.Replace('\\', '/').TrimEnd('/') + "/" + relativePath;
+            var file = files.FirstOrDefault(f =>
+                string.Equals(f.Path.Replace('\\', '/'), path, StringComparison.OrdinalIgnoreCase)
+            );
+            if (file is not null)
+            {
+                return file;
+            }
+        }
+
         // A whole path segment, so that a file in a folder such as old-config is not taken for the app's.
         var matches = files
             .Where(f =>
@@ -233,7 +276,7 @@ public static class SigningTaskUtils
 
     /// <summary>
     /// The data types with a string id, in file order, or null when the file is not valid JSON with a
-    /// <c>dataTypes</c> array. The runtime matches property names ignoring case.
+    /// <c>dataTypes</c> array.
     /// </summary>
     private static List<DataType>? ReadDataTypes(string content)
     {
@@ -281,10 +324,11 @@ public static class SigningTaskUtils
         }
     }
 
+    /// <summary>The property as the runtime reads it: names match ignoring case, and the last of several wins.</summary>
     private static JsonValue? Property(JsonValue value, string name) =>
         value
             .GetObjectValues()
-            .FirstOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase))
+            .LastOrDefault(p => string.Equals(p.Key, name, StringComparison.OrdinalIgnoreCase))
             ?.Value;
 
     private static List<string?>? Strings(JsonValue? value) =>

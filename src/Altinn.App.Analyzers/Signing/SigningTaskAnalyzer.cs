@@ -9,7 +9,11 @@ namespace Altinn.App.Analyzers.Signing;
 public sealed class SigningTaskAnalyzer : DiagnosticAnalyzer
 {
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics =>
-        [Diagnostics.Signing.DataTypeNotAppOwned, Diagnostics.Signing.SigningTaskRequiresNoSignature];
+        [
+            Diagnostics.Signing.DataTypeNotAppOwned,
+            Diagnostics.Signing.SigningTaskRequiresNoSignature,
+            Diagnostics.UnknownError,
+        ];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -21,7 +25,8 @@ public sealed class SigningTaskAnalyzer : DiagnosticAnalyzer
 
     private static void CompilationAnalysisAction(CompilationAnalysisContext compilationContext)
     {
-        if (!compilationContext.Options.AnalyzerConfigOptionsProvider.IsAltinnApp())
+        var options = compilationContext.Options.AnalyzerConfigOptionsProvider;
+        if (!options.IsAltinnApp())
             return;
 
         var diagnostics = new List<Diagnostic>();
@@ -29,6 +34,7 @@ public sealed class SigningTaskAnalyzer : DiagnosticAnalyzer
         {
             SigningTaskUtils.CollectDiagnostics(
                 compilationContext.Options.AdditionalFiles,
+                options.ProjectDirectory(),
                 compilationContext.CancellationToken,
                 diagnostics
             );
@@ -38,9 +44,16 @@ public sealed class SigningTaskAnalyzer : DiagnosticAnalyzer
                 || !compilationContext.CancellationToken.IsCancellationRequested
             )
         {
-            // A file the checks cannot read is not theirs to report, and must not surface as AD0001 in a build
-            // that passed before.
-            return;
+            // The checks stay quiet about a file they cannot parse, so this is a fault of their own. A build that
+            // said nothing would look as if the app had passed them.
+            diagnostics.Add(
+                Diagnostic.Create(
+                    Diagnostics.UnknownError,
+                    Location.None,
+                    $"{nameof(SigningTaskAnalyzer)}: {exception.GetType().Name}: {exception.Message}",
+                    exception.StackTrace?.Split('\n')[0].Trim() ?? ""
+                )
+            );
         }
 
         foreach (var diagnostic in diagnostics)
