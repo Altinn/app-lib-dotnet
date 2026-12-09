@@ -216,6 +216,17 @@ public class AppSettings
     public bool RemoveHiddenData { get; set; }
 
     /// <summary>
+    /// Run the built-in data annotation and XSD validation on a copy of the data where data from hidden components
+    /// is removed, without removing the hidden data from the stored data model.
+    /// </summary>
+    /// <remarks>
+    /// This is always done when <see cref="RemoveHiddenData"/> is enabled. Enable this setting to avoid errors
+    /// on hidden fields that the user can't see or fix when hidden data is kept. Custom validators choose for
+    /// themselves with <see cref="Features.IValidator.ShouldRunAfterRemovingHiddenData"/>.
+    /// </remarks>
+    public bool ValidateWithoutHiddenData { get; set; }
+
+    /// <summary>
     /// Enable the functionality to load layout in backend and validate required fields as defined in the layout
     /// </summary>
     public bool RequiredValidation { get; set; }
