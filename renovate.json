@@ -50,6 +50,14 @@
       "allowedVersions": "<=8"
     },
     {
+      // Pinned to patch vulnerable transitive dependencies, so stay on the .NET 10 servicing line.
+      "matchPackageNames": [
+        "Microsoft.Bcl.Cryptography",
+        "System.Text.Json"
+      ],
+      "allowedVersions": "<11"
+    },
+    {
       "matchPackageNames": [
         "/^Microsoft\\.CodeAnalysis/",
         "/^Microsoft\\.Build/"

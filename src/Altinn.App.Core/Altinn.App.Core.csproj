@@ -27,6 +27,15 @@
     <!-- End frozen versions -->
   </ItemGroup>
 
+  <!-- Referenced directly so apps get the patched versions instead of vulnerable transitive ones -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+  </ItemGroup>
+  <!-- On net10.0 this is part of the shared framework -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Altinn.Common.EFormidlingClient"/>
     <PackageReference Include="Altinn.Common.PEP"/>
