@@ -39,7 +39,6 @@ public class AuthorizationController : Controller
     /// Party id (or the party) for the selected party, or 204 No Content if the selection can't be used
     /// and the user should select a party again.
     /// </returns>
-    [ProducesResponseType(typeof(int), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(Party), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
