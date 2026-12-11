@@ -7,7 +7,7 @@ namespace Altinn.App.Core.Helpers;
 /// <c>group[10]</c>. Other characters are compared ordinally.
 /// </summary>
 /// <remarks>
-/// Don't replace this with <see cref="CompareOptions.NumericOrdering"/>. That option needs ICU, and in globalization
+/// Don't replace this with <c>CompareOptions.NumericOrdering</c>. That option needs ICU, and in globalization
 /// invariant mode (<c>DOTNET_SYSTEM_GLOBALIZATION_INVARIANT</c>) it is ignored without an error, so <c>group[1]</c>
 /// would sort between <c>group[2]</c> and <c>group[10]</c>.
 /// </remarks>
