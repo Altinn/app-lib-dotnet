@@ -51,7 +51,7 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.19.0" />
     <PackageVersion Include="PolySharp" Version="1.16.0" />
     <PackageVersion Include="Swashbuckle.AspNetCore" Version="9.0.6" />
-    <PackageVersion Include="System.Formats.Asn1" Version="10.0.12" />
+    <PackageVersion Include="System.Formats.Asn1" Version="10.0.16" />
     <PackageVersion Include="System.Linq.Async" Version="7.0.1" />
     <PackageVersion Include="Verify.AspNetCore" Version="4.0.0" />
     <PackageVersion Include="Verify.Moq" Version="2.2.0" />
@@ -73,6 +73,11 @@
     <PackageVersion Include="Microsoft.Rest.ClientRuntime.Azure" Version="3.3.19" />
     <PackageVersion Include="System.Text.RegularExpressions" Version="4.3.1" />
     <!-- End JWTCookieAuthentication deps -->
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Patched versions of transitive dependencies, so apps don't resolve vulnerable ones -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="KS.Fiks.Arkiv.Models.V1" Version="1.0.10" />
