@@ -47,7 +47,9 @@ public interface IInstanceDataAccessor
     internal Task<IFormDataWrapper> GetFormDataWrapper(DataElementIdentifier dataElementIdentifier);
 
     /// <summary>
-    /// Get a <see cref="IInstanceDataAccessor"/> that provides access to the cleaned data (where all fields marked as "hidden" are removed).
+    /// Get a <see cref="IInstanceDataAccessor"/> that provides access to the cleaned data, where the data of hidden
+    /// components is removed. The data of hidden components with <c>removeWhenHidden: false</c> is kept, as at the end
+    /// of the task.
     /// </summary>
     /// <param name="rowRemovalOption">The strategy for "hiddenRow" on group components</param>
     IInstanceDataAccessor GetCleanAccessor(RowRemovalOption rowRemovalOption = RowRemovalOption.SetToNull);

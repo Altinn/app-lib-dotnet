@@ -40,7 +40,9 @@ public interface IValidator
     bool NoIncrementalValidation => false;
 
     /// <summary>
-    /// Indicates whether this validator should run against a cleaned view of the data where fields marked as hidden are removed.
+    /// Indicates whether this validator should run against a cleaned view of the data, where the data of hidden
+    /// components is removed. The data of hidden components with <c>removeWhenHidden: false</c> is kept, so it is
+    /// validated.
     /// </summary>
     /// <remarks>
     /// Defaults to <c>false</c>. When <c>true</c>, the validation pipeline will supply a cleaned accessor for both

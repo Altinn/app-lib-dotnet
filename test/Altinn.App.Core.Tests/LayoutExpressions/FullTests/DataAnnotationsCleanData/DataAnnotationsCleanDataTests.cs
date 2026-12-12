@@ -159,9 +159,10 @@ public class DataAnnotationsCleanDataTests(ITestOutputHelper outputHelper, DataA
 
         foreach (var fields in new[] { incrementalFields, fullFields })
         {
-            // Visible fields are validated regardless of the setting
+            // Visible fields are validated regardless of the setting, and so is data that is kept while hidden
             Assert.Contains("VisibleRange", fields);
             Assert.Contains("Group[1].RowRange", fields);
+            Assert.Contains("HiddenRangeKeep", fields);
 
             if (validatesCleanData)
             {
@@ -177,8 +178,7 @@ public class DataAnnotationsCleanDataTests(ITestOutputHelper outputHelper, DataA
         }
 
         // The snapshot documents the remaining behaviour, which is a consequence of how the clean accessor works:
-        // * HiddenRangeKeep is removed for validation even with removeWhenHidden: false (the clean accessor
-        //   ignores removeWhenHidden, while ProcessTaskFinalizer honours it).
+        // * HiddenRangeKeep is validated while hidden, since removeWhenHidden: false keeps it in the stored data.
         // * HiddenRequired only fails when hidden data is removed, because the removed value is null.
         // * HiddenNonNullableRange fails in both modes, because a removed int is reset to 0, not null.
         await Verify(new { IncrementalIssues = incrementalIssues, FullIssues = fullIssues })
@@ -205,6 +205,7 @@ public class DataAnnotationsCleanDataTests(ITestOutputHelper outputHelper, DataA
           <xs:element name="Model" type="Lax"/>
           <xs:element name="VisibleRange" type="Decimal0To100" nillable="true"/>
           <xs:element name="HiddenRange" type="Decimal0To100" nillable="true"/>
+          <xs:element name="HiddenRangeKeep" type="Decimal0To100" nillable="true"/>
           <xs:element name="RowRange" type="Decimal0To100" nillable="true"/>
         </xs:schema>
         """;
@@ -252,8 +253,9 @@ public class DataAnnotationsCleanDataTests(ITestOutputHelper outputHelper, DataA
         }
         var paths = issues.Where(i => i.Source == "Xsd").Select(i => i.CustomTextParameters?["path"]).ToList();
 
-        // Visible fields are validated regardless of the setting
+        // Visible fields are validated regardless of the setting, and so is data that is kept while hidden
         Assert.Contains("/Model/VisibleRange", paths);
+        Assert.Contains("/Model/HiddenRangeKeep", paths);
         Assert.Contains("/Model/Group/Row[2]/RowRange", paths);
         if (validatesCleanData)
         {

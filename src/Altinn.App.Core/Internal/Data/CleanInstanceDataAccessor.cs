@@ -54,7 +54,9 @@ internal sealed class CleanInstanceDataAccessor : IInstanceDataAccessor
             _hiddenFieldsTask = new(() =>
             {
                 using var activity = _telemetry?.StartRemoveHiddenDataForValidation();
-                return LayoutEvaluator.GetHiddenFieldsForRemoval(state, evaluateRemoveWhenHidden: false);
+                // Like the end of the task, keep the data of components with removeWhenHidden: false, so validators
+                // check the data as it will be stored
+                return LayoutEvaluator.GetHiddenFieldsForRemoval(state, evaluateRemoveWhenHidden: true);
             });
         }
     }
