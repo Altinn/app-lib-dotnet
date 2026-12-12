@@ -20,7 +20,7 @@ internal sealed class PlatformHttpResponseSnapshotException : PlatformHttpExcept
     /// <summary>
     /// The maximum number of characters captured from the response content.
     /// </summary>
-    private const int MaxCapturedContentLength = 16 * 1024; // 16 KB
+    internal const int MaxCapturedContentLength = 16 * 1024; // 16 KB
 
     /// <summary>
     /// Gets the numeric HTTP status code.
