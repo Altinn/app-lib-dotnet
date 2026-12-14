@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
 using Altinn.App.Core.Features;
 using Altinn.App.Core.Features.Validation.Default;
+using Altinn.App.Core.Helpers.Serialization;
 using Altinn.App.Core.Internal.Data;
 using Altinn.App.Core.Internal.Validation;
 using Altinn.App.Core.Models;
@@ -18,8 +19,9 @@ using DataType = Altinn.Platform.Storage.Interface.Models.DataType;
 namespace Altinn.App.Core.Tests.LayoutExpressions.FullTests.DataAnnotationsCleanData;
 
 /// <summary>
-/// Verifies that <see cref="DataAnnotationValidator"/> validates the cleaned data model (data from hidden
-/// components removed) when <c>AppSettings.RemoveHiddenData</c> is enabled, and the full data model otherwise.
+/// Verifies that <see cref="DataAnnotationValidator"/> and <see cref="XsdValidator"/> validate the cleaned data model
+/// (data from hidden components removed) when <c>AppSettings.RemoveHiddenData</c> or <c>AppSettings.ValidateWithoutHiddenData</c>
+/// is enabled, and the full data model otherwise.
 /// </summary>
 public class DataAnnotationsCleanDataTests(ITestOutputHelper outputHelper, DataAnnotationsTestFixture fixture)
     : IClassFixture<DataAnnotationsTestFixture>
@@ -83,10 +85,12 @@ public class DataAnnotationsCleanDataTests(ITestOutputHelper outputHelper, DataA
         };
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Validate_RespectsRemoveHiddenData(bool removeHiddenData)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task Validate_RespectsRemoveHiddenData(bool removeHiddenData, bool validateWithoutHiddenData)
     {
+        var validatesCleanData = removeHiddenData || validateWithoutHiddenData;
         var data = CreateInvalidModel();
         var accessorFixture = await DataAccessorFixture.CreateAsync(
             [new("mainLayout", typeof(Model), MaxCount: 1)],
@@ -94,6 +98,7 @@ public class DataAnnotationsCleanDataTests(ITestOutputHelper outputHelper, DataA
         );
         accessorFixture.AddFormData(data);
         accessorFixture.AppSettings.RemoveHiddenData = removeHiddenData;
+        accessorFixture.AppSettings.ValidateWithoutHiddenData = validateWithoutHiddenData;
         accessorFixture
             .DataElementAccessCheckerMock.Setup(c => c.CanRead(It.IsAny<Instance>(), It.IsAny<DataType>()))
             .ReturnsAsync(true);
@@ -158,7 +163,7 @@ public class DataAnnotationsCleanDataTests(ITestOutputHelper outputHelper, DataA
             Assert.Contains("VisibleRange", fields);
             Assert.Contains("Group[1].RowRange", fields);
 
-            if (removeHiddenData)
+            if (validatesCleanData)
             {
                 // Hidden fields are removed before validation, so their invalid values are not reported
                 Assert.DoesNotContain("HiddenRange", fields);
@@ -177,6 +182,88 @@ public class DataAnnotationsCleanDataTests(ITestOutputHelper outputHelper, DataA
         // * HiddenRequired only fails when hidden data is removed, because the removed value is null.
         // * HiddenNonNullableRange fails in both modes, because a removed int is reset to 0, not null.
         await Verify(new { IncrementalIssues = incrementalIssues, FullIssues = fullIssues })
-            .UseParameters(removeHiddenData);
+            .UseParameters(removeHiddenData, validateWithoutHiddenData);
+    }
+
+    /// <summary>
+    /// Lax schema that only declares the range-restricted fields, so that other elements are not validated.
+    /// </summary>
+    private const string RangeSchema = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+          <xs:simpleType name="Decimal0To100">
+            <xs:restriction base="xs:decimal">
+              <xs:minInclusive value="0"/>
+              <xs:maxInclusive value="100"/>
+            </xs:restriction>
+          </xs:simpleType>
+          <xs:complexType name="Lax">
+            <xs:sequence>
+              <xs:any processContents="lax" minOccurs="0" maxOccurs="unbounded"/>
+            </xs:sequence>
+          </xs:complexType>
+          <xs:element name="Model" type="Lax"/>
+          <xs:element name="VisibleRange" type="Decimal0To100" nillable="true"/>
+          <xs:element name="HiddenRange" type="Decimal0To100" nillable="true"/>
+          <xs:element name="RowRange" type="Decimal0To100" nillable="true"/>
+        </xs:schema>
+        """;
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task XsdValidator_RespectsRemoveHiddenData(bool removeHiddenData, bool validateWithoutHiddenData)
+    {
+        var validatesCleanData = removeHiddenData || validateWithoutHiddenData;
+        var data = CreateInvalidModel();
+        var accessorFixture = await DataAccessorFixture.CreateAsync(
+            [new("mainLayout", typeof(Model), MaxCount: 1)],
+            outputHelper
+        );
+        accessorFixture.AddFormData(data);
+        accessorFixture.AppSettings.RemoveHiddenData = removeHiddenData;
+        accessorFixture.AppSettings.ValidateWithoutHiddenData = validateWithoutHiddenData;
+        accessorFixture
+            .DataElementAccessCheckerMock.Setup(c => c.CanRead(It.IsAny<Instance>(), It.IsAny<DataType>()))
+            .ReturnsAsync(true);
+        accessorFixture.AppResourcesMock.Setup(a => a.GetXsdSchema(DataTypeId)).Returns(RangeSchema);
+        accessorFixture.ServiceCollection.AddTransient<IValidator, XsdValidator>();
+
+        await using var sp = accessorFixture.BuildServiceProvider();
+        var dataUnitOfWorkInitializer = sp.GetRequiredService<InstanceDataUnitOfWorkInitializer>();
+        var dataMutator = await dataUnitOfWorkInitializer.Init(
+            accessorFixture.Instance,
+            DataAccessorFixture.TaskId,
+            "nb"
+        );
+        var validationService = sp.GetRequiredService<IValidationService>();
+
+        var issues = await validationService.ValidateInstanceAtTask(
+            dataMutator,
+            DataAccessorFixture.TaskId,
+            [],
+            null,
+            "nb"
+        );
+        foreach (var issue in issues)
+        {
+            outputHelper.WriteLine($"{issue.Source}: {issue.Description}");
+        }
+        var paths = issues.Where(i => i.Source == "Xsd").Select(i => i.CustomTextParameters?["path"]).ToList();
+
+        // Visible fields are validated regardless of the setting
+        Assert.Contains("/Model/VisibleRange", paths);
+        Assert.Contains("/Model/Group/Row[2]/RowRange", paths);
+        if (validatesCleanData)
+        {
+            Assert.DoesNotContain("/Model/HiddenRange", paths);
+            Assert.DoesNotContain("/Model/Group/Row[1]/RowRange", paths);
+        }
+        else
+        {
+            Assert.Contains("/Model/HiddenRange", paths);
+            Assert.Contains("/Model/Group/Row[1]/RowRange", paths);
+        }
     }
 }
