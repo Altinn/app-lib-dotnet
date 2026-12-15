@@ -2,9 +2,6 @@ using Altinn.App.Core.Helpers;
 using Altinn.App.Core.Models.Expressions;
 using Altinn.App.Core.Models.Layout;
 using Altinn.App.Core.Models.Validation;
-#if NET10_0_OR_GREATER
-using System.Globalization;
-#endif
 
 namespace Altinn.App.Core.Internal.Expressions;
 
@@ -211,19 +208,14 @@ public static class LayoutEvaluator
         }
     }
 
-#if NET10_0_OR_GREATER
-    private static readonly IComparer<string> _naturalStringComparer = StringComparer.Create(
-        CultureInfo.InvariantCulture,
-        CompareOptions.NumericOrdering
-    );
-#else
-    private static readonly IComparer<string> _naturalStringComparer = NaturalStringComparerPolyfill.Instance;
-#endif
-
+    /// <summary>
+    /// Order fields so that removing them in order never moves a row that is still to be removed: rows with higher
+    /// indexes first, and fields in a row before the row itself.
+    /// </summary>
     internal static IEnumerable<DataReference> OrderByListIndexReverse(List<DataReference> fields)
     {
         return fields
             .OrderByDescending(f => f.DataElementIdentifier.Guid)
-            .ThenByDescending(f => f.Field, _naturalStringComparer);
+            .ThenByDescending(f => f.Field, NaturalStringComparer.Instance);
     }
 }
