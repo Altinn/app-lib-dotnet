@@ -17,6 +17,7 @@ internal sealed class NotificationOrderClient : INotificationOrderClient
     private readonly IAppMetadata _appMetadata;
     private readonly IAccessTokenGenerator _accessTokenGenerator;
     private readonly Telemetry? _telemetry;
+    private readonly TimeProvider _timeProvider;
 
     public NotificationOrderClient(
         ILogger<NotificationOrderClient> logger,
@@ -24,7 +25,8 @@ internal sealed class NotificationOrderClient : INotificationOrderClient
         IOptions<PlatformSettings> platformSettings,
         IAppMetadata appMetadata,
         IAccessTokenGenerator accessTokenGenerator,
-        Telemetry? telemetry = null
+        Telemetry? telemetry = null,
+        TimeProvider? timeProvider = null
     )
     {
         _logger = logger;
@@ -33,6 +35,7 @@ internal sealed class NotificationOrderClient : INotificationOrderClient
         _appMetadata = appMetadata;
         _accessTokenGenerator = accessTokenGenerator;
         _telemetry = telemetry;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<NotificationOrderResponse> Order(NotificationOrderRequest request, CancellationToken ct)
@@ -48,7 +51,7 @@ internal sealed class NotificationOrderClient : INotificationOrderClient
             var application = await _appMetadata.GetApplicationMetadata();
 
             var uri = _platformSettings.ApiNotificationEndpoint.TrimEnd('/') + "/future/orders";
-            var body = JsonSerializer.Serialize(request);
+            var body = JsonSerializer.Serialize(OmitSendTimeIfDue(request));
 
             using var httpRequestMessage = new HttpRequestMessage(HttpMethod.Post, uri)
             {
@@ -100,5 +103,23 @@ internal sealed class NotificationOrderClient : INotificationOrderClient
         {
             httpResponseMessage?.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Leaves out a send time that is not meaningfully in the future, so that Notifications sends now.
+    /// </summary>
+    private NotificationOrderRequest OmitSendTimeIfDue(NotificationOrderRequest request)
+    {
+        DateTime sendTime = request.RequestedSendTime;
+        if (sendTime.Kind == DateTimeKind.Unspecified)
+        {
+            // Unset is left out anyway. Notifications refuses any other time without a time zone, and says why.
+            return request;
+        }
+
+        // Notifications refuses a send time earlier than its own now, read after the request arrives. A minute covers
+        // the trip and clock drift; an app that asks for a time within it means now.
+        DateTime sendNowUntil = _timeProvider.GetUtcNow().UtcDateTime.AddMinutes(1);
+        return sendTime.ToUniversalTime() <= sendNowUntil ? request with { RequestedSendTime = default } : request;
     }
 }
