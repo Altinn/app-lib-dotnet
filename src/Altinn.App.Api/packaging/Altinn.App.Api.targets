@@ -15,4 +15,12 @@
     <Content Include="models/**/*.xsd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Remove="models/**/*.xsd" />
   </ItemGroup>
+  <!--
+    The signing task rules stop a Debug build, which is the build a developer runs, and only warn in a Release
+    build, which is the build that deploys the app. A new version of this package then stops a deployment only for
+    an app that treats warnings as errors. NoWarn turns a rule off in both.
+   -->
+  <PropertyGroup Condition="'$(IsAltinnApp)' == 'true' AND '$(Configuration)' == 'Debug'">
+    <WarningsAsErrors>$(WarningsAsErrors);ALTINNAPP1016;ALTINNAPP1031</WarningsAsErrors>
+  </PropertyGroup>
 </Project>
