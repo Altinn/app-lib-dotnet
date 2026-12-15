@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Text;
 
 namespace NanoJsonReader;
@@ -179,10 +178,10 @@ public class JsonValue
     {
         Debug.Assert(Type == JsonType.Number);
 #if NET8_0_OR_GREATER
-        if (double.TryParse(InnerJson, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+        if (double.TryParse(InnerJson, out var number))
 #else
         // netStandard2.0 does not support TryParse for double with ReadOnlySpan<char>
-        if (double.TryParse(InnerJson.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+        if (double.TryParse(InnerJson.ToString(), out var number))
 #endif
         {
             return number;
@@ -354,21 +353,17 @@ public static class JsonReader
     {
         int start = index;
         index++; // skip opening "
-        while (true)
+        while (fullJson[index] != '"')
         {
-            if (index >= fullJson.Length)
-            {
-                throw new NanoJsonException("Unterminated string", fullJson, start, fullJson.Length);
-            }
-            if (fullJson[index] == '"')
-            {
-                break;
-            }
             // naive skip escape to ensure that we don't end the string at \"
             // (we use a better algorithm in WriteStringToBuffer that actually translate escape sequences to the proper characters)
             if (fullJson[index] == '\\')
                 index++;
             index++;
+            if (index >= fullJson.Length)
+            {
+                throw new NanoJsonException("Unterminated string", fullJson, start, index);
+            }
         }
         return new JsonValue(JsonType.String, fullJson, start, index + 1);
     }

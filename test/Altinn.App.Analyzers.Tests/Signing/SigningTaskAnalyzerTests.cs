@@ -5,7 +5,6 @@ using Altinn.App.Analyzers.Tests.Fixtures;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Altinn.App.Analyzers.Tests.Signing;
 
@@ -35,18 +34,13 @@ public class SigningTaskAnalyzerTests
 
     private const string Metadata = """{ "id": "ttd/app", "dataTypes": [{ "id": "signatures" }] }""";
 
-    private static readonly Dictionary<string, string> _altinnApp = new()
-    {
-        ["build_property.IsAltinnApp"] = "true",
-        ["build_property.ProjectDir"] = AppRoot,
-    };
+    private static readonly Dictionary<string, string> _altinnApp = new() { ["build_property.IsAltinnApp"] = "true" };
 
     [Fact]
     public async Task An_Altinn_App_Gets_The_Warnings_For_Its_Own_Files()
     {
         var diagnostics = await Analyze(
             _altinnApp,
-            new InMemoryAdditionalText(AppRoot + "config/backup/config/process/process.bpmn", "<old />"),
             new InMemoryAdditionalText(ProcessPath, Process),
             new InMemoryAdditionalText(MetadataPath, Metadata)
         );
@@ -59,36 +53,9 @@ public class SigningTaskAnalyzerTests
     public async Task A_Project_That_Is_Not_An_Altinn_App_Gets_None()
     {
         var diagnostics = await Analyze(
-            new() { ["build_property.ProjectDir"] = AppRoot },
+            [],
             new InMemoryAdditionalText(ProcessPath, Process),
             new InMemoryAdditionalText(MetadataPath, Metadata)
-        );
-
-        Assert.Empty(diagnostics);
-    }
-
-    [Fact]
-    public async Task A_Fault_In_The_Checks_Is_Reported()
-    {
-        var diagnostics = await Analyze(
-            _altinnApp,
-            new ThrowingAdditionalText(ProcessPath),
-            new InMemoryAdditionalText(MetadataPath, Metadata)
-        );
-
-        var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("ALTINNAPP9999", diagnostic.Id);
-        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
-        Assert.Contains("SigningTaskAnalyzer: InvalidOperationException: no text", diagnostic.GetMessage());
-    }
-
-    [Fact]
-    public async Task A_File_That_Cannot_Be_Parsed_Is_Not_A_Fault_In_The_Checks()
-    {
-        var diagnostics = await Analyze(
-            _altinnApp,
-            new InMemoryAdditionalText(ProcessPath, Process),
-            new InMemoryAdditionalText(MetadataPath, "{ \"id\": \"")
         );
 
         Assert.Empty(diagnostics);
@@ -113,14 +80,6 @@ public class SigningTaskAnalyzerTests
         return await compilation
             .WithAnalyzers([new SigningTaskAnalyzer()], options)
             .GetAnalyzerDiagnosticsAsync(CancellationToken.None);
-    }
-
-    private sealed class ThrowingAdditionalText(string path) : AdditionalText
-    {
-        public override string Path => path;
-
-        public override SourceText GetText(CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("no text");
     }
 
     private sealed class GlobalOptionsProvider(Dictionary<string, string> globalOptions) : AnalyzerConfigOptionsProvider

@@ -9,8 +9,7 @@ namespace Altinn.App.Analyzers.Signing;
 /// Checks what keeps the signatures of a signing task trustworthy, which is configuration that the app runs without.
 /// <para>
 /// Users must not change the signatures and signee states through the app. Only a data type whose
-/// <c>allowedContributors</c> is exactly <c>app:owned</c> keeps them from it, and the app checks that only in the
-/// Development environment (AllowedContributorsHelper).
+/// <c>allowedContributors</c> is exactly <c>app:owned</c> keeps them from it.
 /// </para>
 /// <para>
 /// A signing task must not let an instance leave unsigned. Leaving the task is a matter for validation, not for who
@@ -51,20 +50,18 @@ public static class SigningTaskUtils
 
     /// <summary>
     /// Appends a diagnostic for every signing task that requires no signature, and for each data type a signing task
-    /// keeps its signatures and signee states in that is not app-owned. <paramref name="projectDirectory"/> is the
-    /// directory of the app's project file, or null when it is not known.
+    /// keeps its signatures and signee states in that is not app-owned.
     /// </summary>
     public static void CollectDiagnostics(
         ImmutableArray<AdditionalText> additionalFiles,
-        string? projectDirectory,
         CancellationToken token,
         List<Diagnostic> diagnostics
     )
     {
         // Without both there is nothing to reason about; the app does not start then.
         if (
-            AppFile(additionalFiles, projectDirectory, ProcessPath) is not { } processFile
-            || AppFile(additionalFiles, projectDirectory, MetadataPath) is not { } metadataFile
+            Single(additionalFiles, ProcessPath) is not { } processFile
+            || Single(additionalFiles, MetadataPath) is not { } metadataFile
             || processFile.GetText(token)?.ToString() is not { } processContent
             || metadataFile.GetText(token)?.ToString() is not { } metadataContent
             || ReadDataTypes(metadataContent) is not { } dataTypes
@@ -168,17 +165,7 @@ public static class SigningTaskUtils
         // SigningTaskValidator reads the first data type with the id, DefaultTaskValidator every one.
         if (dataTypes.Find(d => d.Id == signatureDataTypeId) is not { } signatureDataType)
         {
-            // SigningTaskValidator fails without the data type, so no instance leaves the task when it runs.
-            const string DataTypeSetting = "<altinn:signatureConfig><altinn:signatureDataType>";
-            var names = signatureDataTypeId.Length > 0 ? $"names '{signatureDataTypeId}', which" : "is empty, so it";
-            return runDefaultValidator
-                ? null
-                : (
-                    signatureDataTypeElement,
-                    $"{DataTypeSetting} {names} is not the id of a data type in {MetadataPath}, and {Setting} is "
-                        + "not true",
-                    $"Set {DataTypeSetting} to the id of the data type the task keeps its signatures in"
-                );
+            return null;
         }
 
         if (signatureDataType.MinCount is not { } minCount)
@@ -247,46 +234,16 @@ public static class SigningTaskUtils
         }
     }
 
-    /// <summary>
-    /// The file the app reads: the one at <paramref name="relativePath"/> in the project directory. The additional
-    /// files hold every file in the config folder, which can include a copy of the file further down. When the
-    /// project directory is not known, or the compiler spells the path another way, it is the file whose path ends
-    /// with <paramref name="relativePath"/> and whose config folder holds every other such file. Null when there is
-    /// none.
-    /// </summary>
-    private static AdditionalText? AppFile(
-        ImmutableArray<AdditionalText> files,
-        string? projectDirectory,
-        string relativePath
-    )
+    /// <summary>The one additional file at <paramref name="relativePath"/>, or null when there is none or several.</summary>
+    private static AdditionalText? Single(ImmutableArray<AdditionalText> files, string relativePath)
     {
-        if (projectDirectory is not null)
-        {
-            var path = projectDirectory.Replace('\\', '/').TrimEnd('/') + "/" + relativePath;
-            var file = files.FirstOrDefault(f =>
-                string.Equals(f.Path.Replace('\\', '/'), path, StringComparison.OrdinalIgnoreCase)
-            );
-            if (file is not null)
-            {
-                return file;
-            }
-        }
-
         // A whole path segment, so that a file in a folder such as old-config is not taken for the app's.
         var matches = files
-            .Select(f => (File: f, Path: "/" + f.Path.Replace('\\', '/')))
-            .Where(m => m.Path.EndsWith("/" + relativePath, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(m => m.Path.Length)
+            .Where(f =>
+                ("/" + f.Path.Replace('\\', '/')).EndsWith("/" + relativePath, StringComparison.OrdinalIgnoreCase)
+            )
             .ToList();
-        if (matches.Count == 0)
-        {
-            return null;
-        }
-
-        var configFolder = matches[0].Path.Substring(0, matches[0].Path.Length - relativePath.Length) + ConfigFolder;
-        return matches.Skip(1).All(m => m.Path.StartsWith(configFolder, StringComparison.OrdinalIgnoreCase))
-            ? matches[0].File
-            : null;
+        return matches.Count == 1 ? matches[0] : null;
     }
 
     /// <summary>
