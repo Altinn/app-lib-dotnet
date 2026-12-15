@@ -25,8 +25,8 @@ namespace Altinn.App.Analyzers.Signing;
 /// </item>
 /// </list>
 /// </para>
-/// The process is read as the runtime deserializes it: the first <c>altinn:taskExtension</c> of a task and the first
-/// <c>altinn:signatureConfig</c> in it. Data types are found by exact id, and the first one wins. Of two properties
+/// The process is read as the runtime deserializes it: the tasks directly in the first <c>process</c>, the first
+/// <c>altinn:taskExtension</c> of a task and the first <c>altinn:signatureConfig</c> in it. Data types are found by exact id, and the first one wins. Of two properties
 /// with the same name in a data type, the last one wins.
 /// </summary>
 public static class SigningTaskUtils
@@ -91,9 +91,13 @@ public static class SigningTaskUtils
             return;
         }
 
-        foreach (
-            var task in document.Descendants().Where(e => e.Name == _bpmn + "task" || e.Name == _bpmn + "serviceTask")
-        )
+        var tasks =
+            document
+                .Root?.Element(_bpmn + "process")
+                ?.Elements()
+                .Where(e => e.Name == _bpmn + "task" || e.Name == _bpmn + "serviceTask")
+            ?? [];
+        foreach (var task in tasks)
         {
             if (
                 task.Attribute("id")?.Value is not { Length: > 0 } taskId

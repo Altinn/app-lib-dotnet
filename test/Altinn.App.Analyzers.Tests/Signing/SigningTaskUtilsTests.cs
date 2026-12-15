@@ -256,6 +256,24 @@ public class SigningTaskUtilsTests
     }
 
     [Fact]
+    public void Only_The_Tasks_The_App_Runs_Are_Checked()
+    {
+        var metadata = Metadata(DataType("signatures"));
+        var task = SigningTask("Task_Sign", "");
+        var inSubProcess = Process("<bpmn:subProcess id=\"SubProcess_1\">\n" + task + "</bpmn:subProcess>\n");
+        var inSecondProcess = Process("")
+            .Replace(
+                "</bpmn:definitions>",
+                "<bpmn:process id=\"Process_2\">\n" + task + "</bpmn:process>\n</bpmn:definitions>"
+            );
+        var serviceTask = Process(task.Replace("bpmn:task", "bpmn:serviceTask"));
+
+        Assert.Empty(Collect(inSubProcess, metadata));
+        Assert.Empty(Collect(inSecondProcess, metadata));
+        Assert.Equal([RequiresNoSignature, NotAppOwned], Collect(serviceTask, metadata).Select(d => d.Id));
+    }
+
+    [Fact]
     public void Files_That_Cannot_Be_Read_Report_Nothing()
     {
         var process = Process(SigningTask("Task_Sign", ""));
