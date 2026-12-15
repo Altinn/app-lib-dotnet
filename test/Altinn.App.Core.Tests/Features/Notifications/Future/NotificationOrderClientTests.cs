@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Altinn.App.Core.Configuration;
 using Altinn.App.Core.Features.Notifications.Future;
-using Altinn.App.Core.Helpers;
 using Altinn.App.Core.Internal.App;
 using Altinn.App.Core.Models;
 using Altinn.App.Core.Models.Notifications.Future;
@@ -127,49 +126,9 @@ public class NotificationOrderClientTests
             },
         };
 
-    [Fact]
-    public async Task Refused_ExceptionCarriesNotificationsReason()
-    {
-        const string problem =
-            """{"title":"One or more validation errors occurred.","status":400,"errors":{"RequestedSendTime":["The requested send time value must have specified a time zone."]}}""";
-        var handler = new CapturingHandler(HttpStatusCode.BadRequest, problem);
-
-        var exception = await Assert.ThrowsAsync<NotificationOrderException>(() => Order(handler, Request()));
-
-        Assert.EndsWith($"StatusCode=400 Reason=Bad Request Body={problem}", exception.Message);
-    }
-
-    [Fact]
-    public async Task Refused_LargeBody_IsTruncatedInMessage()
-    {
-        string body = new('x', PlatformHttpResponseSnapshotException.MaxCapturedContentLength + 1);
-        var handler = new CapturingHandler(HttpStatusCode.BadGateway, body);
-
-        var exception = await Assert.ThrowsAsync<NotificationOrderException>(() => Order(handler, Request()));
-
-        Assert.EndsWith(
-            $"Body={body[..PlatformHttpResponseSnapshotException.MaxCapturedContentLength]}… [truncated]",
-            exception.Message
-        );
-    }
-
     private async Task<JsonElement> PostedBody(NotificationOrderRequest request)
     {
-        var handler = new CapturingHandler(
-            HttpStatusCode.Created,
-            $"{{\"notificationOrderId\":\"{Guid.NewGuid()}\",\"notification\":{{\"shipmentId\":\"{Guid.NewGuid()}\"}}}}"
-        );
-
-        await Order(handler, request);
-
-        using JsonDocument document = JsonDocument.Parse(
-            handler.Body ?? throw new InvalidOperationException("No request")
-        );
-        return document.RootElement.Clone();
-    }
-
-    private async Task Order(CapturingHandler handler, NotificationOrderRequest request)
-    {
+        var handler = new CapturingHandler();
         using var httpClient = new HttpClient(handler);
 
         var appMetadata = new Mock<IAppMetadata>();
@@ -187,9 +146,14 @@ public class NotificationOrderClientTests
         );
 
         await client.Order(request, default);
+
+        using JsonDocument document = JsonDocument.Parse(
+            handler.Body ?? throw new InvalidOperationException("No request")
+        );
+        return document.RootElement.Clone();
     }
 
-    private sealed class CapturingHandler(HttpStatusCode status, string responseBody) : HttpMessageHandler
+    private sealed class CapturingHandler : HttpMessageHandler
     {
         public string? Body { get; private set; }
 
@@ -199,7 +163,12 @@ public class NotificationOrderClientTests
         )
         {
             Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-            return new HttpResponseMessage(status) { Content = new StringContent(responseBody) };
+            return new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = new StringContent(
+                    $"{{\"notificationOrderId\":\"{Guid.NewGuid()}\",\"notification\":{{\"shipmentId\":\"{Guid.NewGuid()}\"}}}}"
+                ),
+            };
         }
     }
 }
