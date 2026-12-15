@@ -38,7 +38,8 @@ public static class Diagnostics
 
     public static class Signing
     {
-        // Warnings, since none of these stop a v8 app from running. '{1}' is what the task keeps in the data type.
+        // Warnings, since none of these stop a v8 app from running; Altinn.App.Api.targets makes them errors in a
+        // Debug build. '{1}' is what the task keeps in the data type.
         public static readonly DiagnosticDescriptor DataTypeNotAppOwned = Warning(
             "ALTINNAPP1016",
             Category.Process,
