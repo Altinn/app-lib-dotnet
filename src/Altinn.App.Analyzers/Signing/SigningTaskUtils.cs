@@ -30,9 +30,8 @@ namespace Altinn.App.Analyzers.Signing;
 /// </summary>
 public static class SigningTaskUtils
 {
-    private const string ConfigFolder = "config/";
-    private const string ProcessPath = ConfigFolder + "process/process.bpmn";
-    private const string MetadataPath = ConfigFolder + "applicationmetadata.json";
+    private const string ProcessPath = "config/process/process.bpmn";
+    private const string MetadataPath = "config/applicationmetadata.json";
     private const string SigningTaskType = "signing";
     private const string AppOwned = "app:owned";
 

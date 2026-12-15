@@ -131,7 +131,7 @@ public class SigningTaskUtilsTests
     }
 
     [Theory]
-    // The task does not start without its signature data type.
+    // A signature data type that is not in applicationmetadata.json is not this rule's to report.
     [InlineData("<altinn:signatureDataType>unknown</altinn:signatureDataType>" + RunDefaultValidator, "")]
     [InlineData("<altinn:signatureDataType>unknown</altinn:signatureDataType>", "")]
     [InlineData("<altinn:signatureDataType></altinn:signatureDataType>", "")]
@@ -241,6 +241,27 @@ public class SigningTaskUtilsTests
         );
 
         Assert.Single(diagnostics);
+    }
+
+    [Fact]
+    public void A_File_Cut_Short_Anywhere_Reports_Nothing()
+    {
+        var process = Process(SigningTask("Task_Sign", RunDefaultValidator + SigneeProvider));
+        var metadata = Metadata(
+            DataType("signatures", AppOwned, """ "minCount": 1, "taskId": "Task_\"SignA" """),
+            DataType("signeeStates", AppOwned)
+        );
+        Assert.Empty(Collect(process, metadata));
+
+        for (var length = 0; length < metadata.Length; length++)
+        {
+            Assert.Empty(Collect(process, metadata.Substring(0, length)));
+        }
+
+        for (var length = 0; length < process.Length; length++)
+        {
+            Assert.Empty(Collect(process.Substring(0, length), metadata));
+        }
     }
 
     private static List<Diagnostic> Collect(string process, string metadata)
